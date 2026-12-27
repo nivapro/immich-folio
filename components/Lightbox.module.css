@@ -1589,7 +1589,9 @@
   isolation: isolate;
 }
 
-.stageKiosk {
+/* studio-modern caps .imageContainer with a higher specificity, hence the second selector. */
+.stageKiosk,
+:global([data-preset='studio-modern']) .stageKiosk {
   width: 100vw;
   height: 100vh;
   height: 100dvh;

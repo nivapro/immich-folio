@@ -47,6 +47,9 @@ export interface PhotoItem {
   focalLength?: string;
   /** Natural image aspect ratio (width/height) for masonry layout */
   aspectRatio?: number;
+  /** Pixel size of the original as displayed (upright), for the exhibition placard. */
+  originalWidth?: number;
+  originalHeight?: number;
   /** Immich asset description, used as alt text. Absent when captions are off. */
   caption?: string;
   /** Present only when the surrounding album offers its originals (#475). */

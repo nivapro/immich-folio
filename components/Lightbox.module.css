@@ -1601,6 +1601,20 @@
   border-radius: 0;
 }
 
+/*
+ * The running slideshow fills the window, like kiosk mode. The preset selector
+ * is needed because studio-modern caps .imageContainer with a higher specificity.
+ */
+.stageCrossfade,
+:global([data-preset='studio-modern']) .stageCrossfade {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
 .crossfadeLayer {
   position: absolute;
   inset: 0;

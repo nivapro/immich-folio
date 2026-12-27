@@ -59,7 +59,8 @@ export function toPhotoItems(
       const exif = showExif && a.type === 'IMAGE' ? assetExifSummary(a) : undefined;
       const caption = assetCaption(a, showCaption);
       const isVideo = a.type === 'VIDEO';
-      const zoomSize = zoomHref && zoomSourceFor(a) ? zoomDimensions(a) : undefined;
+      const originalSize = isVideo ? undefined : zoomDimensions(a);
+      const zoomSize = zoomHref && zoomSourceFor(a) ? originalSize : undefined;
       return {
         id: encodeAssetId(a.id),
         type: isVideo ? 'video' : 'image',
@@ -79,6 +80,9 @@ export function toPhotoItems(
             }
           : {}),
         aspectRatio: assetAspectRatio(a),
+        ...(originalSize
+          ? { originalWidth: originalSize.width, originalHeight: originalSize.height }
+          : {}),
       };
     });
 }

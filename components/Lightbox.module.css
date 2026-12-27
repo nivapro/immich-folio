@@ -1765,6 +1765,40 @@
   color: var(--lightbox-text-muted);
 }
 
+/*
+ * Pan and zoom inside a still frame: the photo's outer edges stay put while the
+ * picture moves within them. The clip undoes the element's own transform, and
+ * the pan is limited to what the zoom covers, so the frame is always filled.
+ * --photo-ratio is set when the photo has loaded.
+ */
+.stageCrossfade {
+  container-type: size;
+}
+
+.kenBurnsActive {
+  --frame-w: min(100cqw, 100cqh * var(--photo-ratio));
+  --frame-h: min(100cqh, 100cqw / var(--photo-ratio));
+  --pan-x: clamp(var(--frame-w) * -0.024, var(--kb-x, -1%), var(--frame-w) * 0.024);
+  --pan-y: clamp(var(--frame-h) * -0.024, var(--kb-y, -0.8%), var(--frame-h) * 0.024);
+}
+
+@keyframes ken-burns {
+  from {
+    transform: scale(1) translate3d(0, 0, 0);
+    clip-path: inset(calc(50% - var(--frame-h) / 2) calc(50% - var(--frame-w) / 2));
+  }
+
+  to {
+    transform: scale(1.06) translate3d(var(--pan-x), var(--pan-y), 0);
+    clip-path: inset(
+      calc(50% - var(--frame-h) / 2.12 - var(--pan-y))
+        calc(50% - var(--frame-w) / 2.12 + var(--pan-x))
+        calc(50% - var(--frame-h) / 2.12 + var(--pan-y))
+        calc(50% - var(--frame-w) / 2.12 - var(--pan-x))
+    );
+  }
+}
+
 .kioskQr {
   position: fixed;
   right: max(28px, env(safe-area-inset-right));

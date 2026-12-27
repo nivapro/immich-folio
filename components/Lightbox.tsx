@@ -1793,6 +1793,9 @@ export function Lightbox({
             className={`${styles.exhibitionPlacard}${chromeHidden ? '' : ` ${styles.exhibitionRaised}`}${activeSlideshowMenu !== null ? ` ${styles.exhibitionHidden}` : ''}`}
             aria-label={t.lightbox.slideshowPlacard}
           >
+            {placardMeta.dimensions && (
+              <p className={styles.placardLocation}>{placardMeta.dimensions}</p>
+            )}
             {placardMeta.title && <p className={styles.placardTitle}>{placardMeta.title}</p>}
             {(placardMeta.gear || placardMeta.exposure) && (
               <p className={styles.placardSpecs}>

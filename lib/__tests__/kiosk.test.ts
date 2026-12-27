@@ -127,6 +127,7 @@ describe('formatPlacardMeta', () => {
       gear: 'LEICA Q3 · Summilux 28mm',
       exposure: '28mm · ƒ/2 · 1/250s · ISO 400',
       location: 'Hamburg, Germany',
+      dimensions: '',
       hasContent: true,
     });
   });
@@ -144,6 +145,7 @@ describe('formatPlacardMeta', () => {
       gear: 'Nikon Z6 III · 50mm f/1.8',
       exposure: '50mm',
       location: '',
+      dimensions: '',
       hasContent: true,
     });
   });
@@ -153,12 +155,20 @@ describe('formatPlacardMeta', () => {
     expect(meta.exposure).toBe('35mm');
   });
 
+  it('shows the original pixel size, also on its own, and only when both sides are known', () => {
+    const meta = formatPlacardMeta(null, { originalWidth: 4000, originalHeight: 6000 });
+    expect(meta.dimensions).toBe('4000 × 6000 px');
+    expect(meta.hasContent).toBe(true);
+    expect(formatPlacardMeta(null, { originalWidth: 4000 }).dimensions).toBe('');
+  });
+
   it('marks placard empty when no metadata exists', () => {
     expect(formatPlacardMeta(null, {})).toEqual({
       title: '',
       gear: '',
       exposure: '',
       location: '',
+      dimensions: '',
       hasContent: false,
     });
   });

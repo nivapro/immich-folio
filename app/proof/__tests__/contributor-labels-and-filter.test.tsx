@@ -9,6 +9,7 @@ import { ProofingProvider } from '@/components/ProofingContext';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
+  usePathname: () => '/proof/tok',
 }));
 
 vi.mock('next/image', () => ({

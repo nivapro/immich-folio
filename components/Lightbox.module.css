@@ -1683,6 +1683,13 @@
   }
 }
 
+/* The outgoing photo keeps panning while it fades. */
+.crossfadeOutgoingFade.kenBurnsActive {
+  animation:
+    ken-burns var(--kb-duration, 11.2s) ease-in-out forwards,
+    crossfade-out 900ms ease-in-out both;
+}
+
 .exhibitionPlacard {
   position: fixed;
   left: max(28px, env(safe-area-inset-left));

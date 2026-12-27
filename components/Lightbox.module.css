@@ -1447,6 +1447,18 @@
   transform: none;
 }
 
+/* studio-modern keeps the bar along the top edge, so its menus open downward. */
+:global([data-preset='studio-modern']) .slideshowPopover {
+  top: 100%;
+  bottom: auto;
+  padding-top: 8px;
+  padding-bottom: 0;
+}
+
+:global([data-preset='studio-modern']) .slideshowIntervalTrigger svg {
+  transform: rotate(180deg);
+}
+
 .slideshowPopoverInner {
   background: #141416;
   border: 1px solid rgba(255, 255, 255, 0.16);

@@ -35,6 +35,8 @@ export interface PlacardMeta {
   gear: string;
   exposure: string;
   location: string;
+  /** Pixel size of the original, e.g. `6000 × 4000 px`; empty when unknown. */
+  dimensions: string;
   hasContent: boolean;
 }
 
@@ -130,6 +132,8 @@ export function formatPlacardMeta(
     camera?: string;
     lens?: string;
     focalLength?: string;
+    originalWidth?: number;
+    originalHeight?: number;
   },
 ): PlacardMeta {
   const title = exif?.description?.trim() || asset?.caption?.trim() || '';
@@ -153,11 +157,17 @@ export function formatPlacardMeta(
 
   const location = [exif?.city?.trim(), exif?.country?.trim()].filter(Boolean).join(', ');
 
+  const dimensions =
+    asset?.originalWidth && asset.originalHeight
+      ? `${asset.originalWidth} × ${asset.originalHeight} px`
+      : '';
+
   return {
     title,
     gear,
     exposure,
     location,
-    hasContent: Boolean(title || gear || exposure || location),
+    dimensions,
+    hasContent: Boolean(title || gear || exposure || location || dimensions),
   };
 }

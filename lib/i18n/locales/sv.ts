@@ -207,6 +207,12 @@ export const sv: Dictionary = {
     slideshowShuffle: 'Slumpa ordningen',
     slideshowSpeed: (seconds: number) =>
       `Visa varje bild i ${plural(seconds, 'sekund', 'sekunder')}`,
+    slideshowInterval: 'Tid per bild',
+    slideshowOptions: 'Inställningar för bildspelet',
+    slideshowKenBurns: 'Lugn panorering och zoom',
+    slideshowPlacard: 'Bildskylt',
+    slideshowQr: 'Visa QR-kod',
+    kioskQrCaption: 'Skanna för att se albumet',
     shortcutCopyLink: 'Kopiera länken till bilden',
     shortcutList: 'Den här listan',
     shortcutClose: 'Stäng bildvisningen',

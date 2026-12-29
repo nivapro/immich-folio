@@ -16,7 +16,13 @@
  * `app/admin/components/AdminI18n.tsx`, which looks the dictionary up here.
  */
 
-import { resolveLocale, DEFAULT_LOCALE, type Locale } from '../index';
+import {
+  ADMIN_LOCALES,
+  DEFAULT_LOCALE,
+  resolveLocale,
+  type AdminLocale,
+  type Locale,
+} from '../index';
 import { adminEn } from './en';
 import { adminDe } from './de';
 import { adminFr } from './fr';
@@ -29,7 +35,7 @@ import { adminZhCN } from './zh-CN';
 /** The shape every admin dictionary must implement — English is the reference. */
 export type AdminDictionary = typeof adminEn;
 
-const ADMIN_DICTIONARIES: Record<Locale, AdminDictionary> = {
+const ADMIN_DICTIONARIES: Record<AdminLocale, AdminDictionary> = {
   en: adminEn,
   de: adminDe,
   fr: adminFr,
@@ -43,15 +49,20 @@ const ADMIN_DICTIONARIES: Record<Locale, AdminDictionary> = {
 /**
  * The admin panel's locale: `adminLang` when it is set, the site's `lang`
  * otherwise. Either goes through `resolveLocale`, so a region subtag is dropped
- * and a language without a dictionary falls back to English.
+ * and a language without an admin dictionary falls back to English, including
+ * one that only the visitor interface is translated into.
  */
-export function resolveAdminLocale(adminLang?: string | null, siteLang?: string | null): Locale {
-  return resolveLocale(adminLang?.trim() ? adminLang : siteLang);
+export function resolveAdminLocale(
+  adminLang?: string | null,
+  siteLang?: string | null,
+): AdminLocale {
+  const locale = resolveLocale(adminLang?.trim() ? adminLang : siteLang);
+  return ADMIN_LOCALES.find((candidate) => candidate === locale) ?? 'en';
 }
 
 /** Admin dictionary for a locale (already resolved). */
 export function getAdminDictionary(locale: Locale): AdminDictionary {
-  return ADMIN_DICTIONARIES[locale] ?? adminEn;
+  return ADMIN_DICTIONARIES[locale as AdminLocale] ?? adminEn;
 }
 
 export { DEFAULT_LOCALE };

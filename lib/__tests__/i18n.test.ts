@@ -15,6 +15,7 @@ import { fr } from '../i18n/locales/fr';
 import { es } from '../i18n/locales/es';
 import { it as itIT } from '../i18n/locales/it';
 import { nl } from '../i18n/locales/nl';
+import { sv } from '../i18n/locales/sv';
 import { ja } from '../i18n/locales/ja';
 import { zhCN } from '../i18n/locales/zh-CN';
 import type { Dictionary } from '../i18n';
@@ -34,6 +35,8 @@ describe('resolveLocale', () => {
     expect(resolveLocale('es-MX')).toBe('es');
     expect(resolveLocale('it-CH')).toBe('it');
     expect(resolveLocale('nl-BE')).toBe('nl');
+    expect(resolveLocale('sv-SE')).toBe('sv');
+    expect(resolveLocale('sv-FI')).toBe('sv');
     expect(resolveLocale('ja-JP')).toBe('ja');
     expect(resolveLocale('ja_JP')).toBe('ja');
     expect(resolveLocale('zh')).toBe('zh-CN');
@@ -167,6 +170,7 @@ const TRANSLATIONS: [string, Dictionary, string[]][] = [
       'privacy.navLabel',
     ],
   ],
+  ['sv', sv, ['lightbox.info', 'lightbox.downloadShort']],
   ['ja', ja, []],
   ['zh-CN', zhCN, []],
 ];
@@ -350,6 +354,18 @@ const PLURAL_TABLE: [string, Dictionary, Record<CountedKey, [string, string, str
     },
   ],
   [
+    'sv',
+    sv,
+    {
+      photos: ['0 bilder', '1 bild', '2 bilder'],
+      albums: ['0 album', '1 album', '2 album'],
+      collections: ['0 samlingar', '1 samling', '2 samlingar'],
+      selected: ['0 valda', '1 vald', '2 valda'],
+      mailSubject: ['Bildurval (0 bilder)', 'Bildurval (1 bild)', 'Bildurval (2 bilder)'],
+      downloadsLeft: ['0 nedladdningar kvar', '1 nedladdning kvar', '2 nedladdningar kvar'],
+    },
+  ],
+  [
     'ja',
     ja,
     {
@@ -397,6 +413,7 @@ describe('plural forms at 0, 1 and 2', () => {
     ['es', es, [' 0 días.', ' 1 día.', ' 2 días.']],
     ['it', itIT, [' 0 giorni.', ' 1 giorno.', ' 2 giorni.']],
     ['nl', nl, [' 0 dagen verwijderd.', ' 1 dag verwijderd.', ' 2 dagen verwijderd.']],
+    ['sv', sv, [' 0 dagar.', ' 1 dag.', ' 2 dagar.']],
     ['ja', ja, ['0日後に削除されます。', '1日後に削除されます。', '2日後に削除されます。']],
     ['zh-CN', zhCN, ['0 天后删除。', '1 天后删除。', '2 天后删除。']],
   ] as const)('contact retention days in %s', (_code, dict, endings) => {

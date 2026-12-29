@@ -630,7 +630,14 @@ export function Lightbox({
     }
   }, [showQrOverlay, mounted, routePathname, siteUrl]);
 
-  const kenBurnsVariant = KEN_BURNS_VARIANTS[currentIndex % KEN_BURNS_VARIANTS.length];
+  const kenBurnsStyle = (index: number) => {
+    const variant = KEN_BURNS_VARIANTS[index % KEN_BURNS_VARIANTS.length];
+    return {
+      '--kb-duration': `${(slideshowSeconds ?? 0) + 1.2}s`,
+      '--kb-x': variant.x,
+      '--kb-y': variant.y,
+    } as React.CSSProperties;
+  };
   const kenBurnsActive =
     kenBurns && isCrossfadeStage && imageLoaded && !reducedMotion && slideshowSeconds !== null;
 
@@ -725,12 +732,15 @@ export function Lightbox({
         }
       >
         {activeOutgoing && (
+          // Same key as when it was the current photo, so React keeps the element
+          // and its pan and zoom carries on through the fade instead of resetting.
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            key={`outgoing-${activeOutgoing.id}`}
+            key={`${activeOutgoing.id}-0`}
             className={`${styles.crossfadeLayer} ${styles.crossfadeOutgoing}${
               imageLoaded ? ` ${styles.crossfadeOutgoingFade}` : ''
-            }`}
+            }${kenBurns ? ` ${styles.kenBurnsActive}` : ''}`}
+            style={kenBurns ? kenBurnsStyle(assets.indexOf(activeOutgoing)) : undefined}
             src={canonicalImageUrl(activeOutgoing.previewUrl)}
             alt=""
             aria-hidden="true"
@@ -782,11 +792,7 @@ export function Lightbox({
             style={
               isCrossfadeStage
                 ? kenBurnsActive
-                  ? ({
-                      '--kb-duration': `${slideshowSeconds + 1.2}s`,
-                      '--kb-x': kenBurnsVariant.x,
-                      '--kb-y': kenBurnsVariant.y,
-                    } as React.CSSProperties)
+                  ? kenBurnsStyle(currentIndex)
                   : undefined
                 : zoom.imageStyle
             }

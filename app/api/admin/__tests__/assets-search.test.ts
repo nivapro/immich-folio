@@ -24,7 +24,26 @@ const item = (id: string): Item => ({
   isFavorite: false,
 });
 
-let fetchMock: ReturnType<typeof vi.fn>;
+/** Searches only; the album list is answered separately, from `albums`. */
+let fetchMock: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
+let albums: () => Response;
+const shareAlbums = (...ids: string[]) => {
+  albums = () =>
+    new Response(
+      JSON.stringify([
+        ...ids.map((id) => ({ id, shared: true })),
+        { id: 'private-album', shared: false },
+      ]),
+      { status: 200 },
+    );
+};
+function stubFetch() {
+  fetchMock = vi.fn();
+  shareAlbums();
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url.endsWith('/albums') ? albums() : fetchMock(url, init),
+  );
+}
 const bodies = () =>
   fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
 
@@ -42,10 +61,7 @@ async function get(query: string) {
 }
 
 describe('GET /api/admin/assets — search (#602)', () => {
-  beforeEach(() => {
-    fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-  });
+  beforeEach(stubFetch);
   afterEach(() => vi.unstubAllGlobals());
 
   it('browses without a query in one Immich call', async () => {
@@ -206,5 +222,92 @@ describe('GET /api/admin/assets — search (#602)', () => {
     expect(status).toBe(200);
     expect(body.smartFallback).toBe(true);
     expect(body.assets.map((a: Item) => a.id)).toEqual(['a']);
+  });
+});
+
+describe('GET /api/admin/assets — photos in shared albums', () => {
+  beforeEach(stubFetch);
+  afterEach(() => vi.unstubAllGlobals());
+
+  const own = { type: { eq: 'IMAGE' } };
+  const inShared = { albumIds: { any: ['s1', 's2'] } };
+
+  it('browses own and shared photos in one call, page by cursor', async () => {
+    shareAlbums('s1', 's2');
+    respond({ items: [item('a')], nextCursor: 'cur-2' }, { items: [item('b')], nextCursor: null });
+    const first = await get('page=1&favorites=false');
+    expect(first.body).toEqual({ assets: [item('a')], nextPage: 2, nextCursor: 'cur-2' });
+    const second = await get('page=2&favorites=false&cursor=cur-2');
+    expect(second.body).toEqual({ assets: [item('b')], nextPage: null, nextCursor: null });
+
+    const filter = { type: { eq: 'IMAGE' }, trashedAt: { eq: null }, or: [own, inShared] };
+    // Exact: Immich rejects a filter combined with any of the flat fields.
+    expect(bodies()).toEqual([
+      { size: 50, filter },
+      { size: 50, filter, cursor: 'cur-2' },
+    ]);
+  });
+
+  it('searches both by date', async () => {
+    shareAlbums('s1', 's2');
+    respond({ items: [], nextCursor: null });
+    await get('q=2025');
+    expect(bodies()[0].filter).toMatchObject({
+      takenAt: { gte: '2025-01-01T00:00:00.000Z', lte: '2026-01-01T00:00:00.000Z' },
+      or: [own, inShared],
+    });
+  });
+
+  it('searches both by filename or description', async () => {
+    shareAlbums('s1', 's2');
+    respond({ items: [], nextCursor: null });
+    await get('q=harbour');
+    expect(bodies()[0].filter.or).toEqual([
+      { ...own, originalFileName: { like: 'harbour' } },
+      { ...own, description: { like: 'harbour' } },
+      { ...inShared, originalFileName: { like: 'harbour' } },
+      { ...inShared, description: { like: 'harbour' } },
+    ]);
+  });
+
+  it('includes both in smart search, and falls back to text', async () => {
+    shareAlbums('s1', 's2');
+    respond({ items: [item('clip')], nextCursor: null });
+    expect((await get('q=cat&mode=smart')).body.assets).toEqual([item('clip')]);
+    expect(fetchMock.mock.calls[0][0]).toBe('http://immich.test/api/search/smart');
+    expect(bodies()[0]).toMatchObject({ query: 'cat', filter: { or: [own, inShared] } });
+
+    fetchMock.mockResolvedValueOnce(new Response('off', { status: 400 }));
+    respond({ items: [item('text')], nextCursor: null });
+    const { body } = await get('q=cat&mode=smart');
+    expect(body).toMatchObject({ assets: [item('text')], smartFallback: true });
+  });
+
+  it('leaves Favorites to the own library', async () => {
+    shareAlbums('s1');
+    respond({ items: [], nextPage: null });
+    await get('favorites=true');
+    expect(bodies()[0]).toMatchObject({ isFavorite: true });
+    expect(bodies()[0]).not.toHaveProperty('filter');
+  });
+
+  it('discards the answer of an Immich too old to know the filter', async () => {
+    shareAlbums('s1');
+    respond({ items: [item('video')], nextPage: null }, { items: [item('own')], nextPage: null });
+    expect((await get('page=1')).body.assets).toEqual([item('own')]);
+    expect(bodies()[1]).toMatchObject({ type: 'IMAGE' });
+  });
+
+  it('still shows own photos when the album list fails', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    albums = () => new Response('nope', { status: 403 });
+    respond({ items: [item('own')], nextPage: null });
+    expect((await get('page=1')).body.assets).toEqual([item('own')]);
+  });
+
+  it('maps an Immich error to 502', async () => {
+    shareAlbums('s1');
+    fetchMock.mockResolvedValue(new Response('nope', { status: 500 }));
+    expect((await get('q=x')).status).toBe(502);
   });
 });

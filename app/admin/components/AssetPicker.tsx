@@ -120,6 +120,14 @@ export default function AssetPicker({
    * replaced that tab's photos, and ended its spinner early.
    */
   const generation = useRef(0);
+  /**
+   * True while Favorites is only the default, not something the operator chose.
+   * If it then turns out empty the picker moves on to All Photos, instead of
+   * opening on a dead end for everyone who stars nothing in Immich.
+   */
+  const defaultedToFavorites = useRef(
+    initialSource.tab === 'favorites' && lastPickerSource?.tab !== 'favorites',
+  );
   const currentIds = useMemo(() => new Set(currentAssetIds), [currentAssetIds]);
 
   async function openAlbumPicker() {
@@ -186,6 +194,13 @@ export default function AssetPicker({
       } else {
         const data = r.data;
         const incoming = data.assets ?? [];
+        if (defaultedToFavorites.current && tab === 'favorites' && !serverQuery) {
+          defaultedToFavorites.current = false;
+          if (incoming.length === 0) {
+            setTab('all');
+            return;
+          }
+        }
         const incomingCursor =
           typeof data.nextCursor === 'string' && data.nextCursor.length > 0
             ? data.nextCursor
@@ -337,6 +352,7 @@ export default function AssetPicker({
                 aria-controls="asset-picker-panel"
                 className={`asset-picker-tab ${tab === 'favorites' ? 'active' : ''}`}
                 onClick={() => {
+                  defaultedToFavorites.current = false;
                   setTab('favorites');
                   if (!albumOnly) lastPickerSource = { tab: 'favorites', albumId: activeAlbumId };
                 }}

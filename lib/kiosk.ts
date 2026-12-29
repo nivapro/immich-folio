@@ -98,10 +98,23 @@ export function stripKioskQuery(search: string): string {
   return query ? `?${query}` : '';
 }
 
+function normalizeHttpOrigin(raw: string | null | undefined): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Builds the clean visitor-facing album URL encoded in the exhibition QR code.
- * Drops kiosk launch flags and the current `?photo=` deep link so visitors land
- * on the interactive album rather than getting stuck in kiosk mode.
+ * Drops all query parameters so kiosk flags, `?photo=` deep links, and any
+ * capability/token params (e.g. `?proof=` or `?unlock=`) are never embedded in
+ * a displayed QR code.
  */
 export function buildKioskCleanAlbumUrl(
   location: {
@@ -111,13 +124,9 @@ export function buildKioskCleanAlbumUrl(
   },
   siteUrl?: string | null,
 ): string {
-  const configured = siteUrl?.trim().replace(/\/+$/, '');
-  const base = configured || location.origin.trim().replace(/\/+$/, '');
-  const params = new URLSearchParams(stripKioskQuery(location.search));
-  params.delete('photo');
-  const query = params.toString();
-  const path = location.pathname.startsWith('/') ? location.pathname : `/${location.pathname}`;
-  return `${base}${path}${query ? `?${query}` : ''}`;
+  const base = normalizeHttpOrigin(siteUrl) || normalizeHttpOrigin(location.origin);
+  const path = `/${location.pathname.replace(/^\/+/, '')}`;
+  return base ? `${base}${path}` : path;
 }
 
 /**

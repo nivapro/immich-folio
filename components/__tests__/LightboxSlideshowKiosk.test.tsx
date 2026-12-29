@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { Lightbox } from '../Lightbox';
+import { ProofingProvider } from '../ProofingContext';
 import { PhotoGrid, type PhotoItem } from '@/app/[...path]/PhotoGrid';
 import type { KioskConfig } from '@/lib/kiosk';
 
@@ -260,5 +261,39 @@ describe('Lightbox slideshow crossfade & exhibition controls (#886)', () => {
     fireEvent.click(within(dialog).getByLabelText('Close'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(window.location.search).toBe('');
+  });
+
+  it('disables the QR code overlay and menu toggle on client proofing links', () => {
+    window.history.replaceState(null, '', '/proof/secret-token?kiosk=1&qr=1');
+    render(
+      <ProofingProvider
+        session={{
+          token: 'secret-token',
+          selected: [],
+          submitted: false,
+          download: 'none',
+          downloadsRemaining: null,
+        }}
+      >
+        <Harness
+          initialSlideshow
+          initialKiosk={{
+            enabled: true,
+            interval: 10,
+            shuffle: false,
+            placard: true,
+            qr: true,
+            kenBurns: false,
+          }}
+          siteUrl="https://portfolio.example.com/"
+        />
+      </ProofingProvider>,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByRole('img', { name: 'Scan to view album' })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Slideshow options' }));
+    expect(within(dialog).queryByRole('button', { name: 'QR code overlay' })).toBeNull();
   });
 });

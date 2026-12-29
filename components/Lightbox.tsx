@@ -391,7 +391,9 @@ export function Lightbox({
   }, [permalink, albumName, handleCopyLink]);
 
   const activeSlideshowMenu = slideshowSeconds !== null ? openSlideshowMenu : null;
-  const hasSlideshowOptions = Boolean(slideshowShuffle || kenBurns || showPlacard || showQrOverlay);
+  const hasSlideshowOptions = Boolean(
+    slideshowShuffle || kenBurns || showPlacard || (!proofSession && showQrOverlay),
+  );
 
   // Auto-hide chrome & cursor after 3s of inactivity during a running slideshow.
   const chromeHidden = useIdleChrome(
@@ -614,7 +616,9 @@ export function Lightbox({
   const placardMeta = useMemo(() => formatPlacardMeta(exifData, current), [exifData, current]);
 
   const qrData = useMemo(() => {
-    if (!showQrOverlay || !mounted || typeof window === 'undefined') return null;
+    if (!showQrOverlay || Boolean(proofSession) || !mounted || typeof window === 'undefined') {
+      return null;
+    }
     try {
       const pathname = routePathname || window.location.pathname;
       const cleanUrl = buildKioskCleanAlbumUrl(
@@ -634,7 +638,7 @@ export function Lightbox({
     } catch {
       return null;
     }
-  }, [showQrOverlay, mounted, routePathname, siteUrl]);
+  }, [showQrOverlay, proofSession, mounted, routePathname, siteUrl]);
 
   const kenBurnsStyle = (index: number) => {
     const len = KEN_BURNS_VARIANTS.length;
@@ -1162,17 +1166,19 @@ export function Lightbox({
                             <span>{t.lightbox.slideshowPlacard}</span>
                             <span className={styles.slideshowSwitch} aria-hidden="true" />
                           </button>
-                          <button
-                            type="button"
-                            className={`${styles.slideshowMenuItem}${
-                              showQrOverlay ? ` ${styles.slideshowMenuItemActive}` : ''
-                            }`}
-                            onClick={() => setShowQrOverlay((v) => !v)}
-                            aria-pressed={showQrOverlay}
-                          >
-                            <span>{t.lightbox.slideshowQr}</span>
-                            <span className={styles.slideshowSwitch} aria-hidden="true" />
-                          </button>
+                          {!proofSession && (
+                            <button
+                              type="button"
+                              className={`${styles.slideshowMenuItem}${
+                                showQrOverlay ? ` ${styles.slideshowMenuItemActive}` : ''
+                              }`}
+                              onClick={() => setShowQrOverlay((v) => !v)}
+                              aria-pressed={showQrOverlay}
+                            >
+                              <span>{t.lightbox.slideshowQr}</span>
+                              <span className={styles.slideshowSwitch} aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}

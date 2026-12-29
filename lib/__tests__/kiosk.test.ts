@@ -61,25 +61,25 @@ describe('stripKioskQuery & buildKioskCleanAlbumUrl', () => {
     expect(stripKioskQuery('?kiosk=1&qr=1')).toBe('');
   });
 
-  it('builds a clean visitor album URL without kiosk flags or photo deep link', () => {
+  it('builds a clean visitor album URL without any query parameters', () => {
     expect(
       buildKioskCleanAlbumUrl({
         origin: 'https://folio.example.com',
         pathname: '/albums/exhibition',
-        search: '?kiosk=1&interval=30&qr=1&photo=asset-42&view=grid',
+        search: '?kiosk=1&interval=30&qr=1&photo=asset-42&view=grid&proof=secret-token',
       }),
-    ).toBe('https://folio.example.com/albums/exhibition?view=grid');
+    ).toBe('https://folio.example.com/albums/exhibition');
 
     expect(
       buildKioskCleanAlbumUrl({
         origin: 'https://folio.example.com',
-        pathname: '/albums/exhibition',
+        pathname: '//albums/exhibition',
         search: '?kiosk=1&photo=asset-42',
       }),
     ).toBe('https://folio.example.com/albums/exhibition');
   });
 
-  it('prefers configured siteUrl over window origin for LAN/localhost monitors', () => {
+  it('prefers configured http/https siteUrl and rejects unsafe origins', () => {
     expect(
       buildKioskCleanAlbumUrl(
         {
@@ -101,6 +101,28 @@ describe('stripKioskQuery & buildKioskCleanAlbumUrl', () => {
         '   ',
       ),
     ).toBe('http://192.168.2.183:7211/deutschland/ostsee');
+
+    expect(
+      buildKioskCleanAlbumUrl(
+        {
+          origin: 'https://folio.example.com',
+          pathname: '/albums/show',
+          search: '?kiosk=1&qr=1',
+        },
+        'javascript:alert(1)',
+      ),
+    ).toBe('https://folio.example.com/albums/show');
+
+    expect(
+      buildKioskCleanAlbumUrl(
+        {
+          origin: 'javascript:alert(1)',
+          pathname: '/albums/show',
+          search: '?kiosk=1&qr=1',
+        },
+        null,
+      ),
+    ).toBe('/albums/show');
   });
 });
 

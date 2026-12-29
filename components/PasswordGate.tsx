@@ -8,7 +8,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import styles from './PasswordGate.module.css';
+import { HeroCarousel } from './HeroCarousel';
 import { useDictionary } from './I18nProvider';
+import type { GateConfig } from '@/lib/config/schema';
+import type { GateImage } from '@/lib/gate';
 
 interface PasswordGateProps {
   slug: string;
@@ -19,6 +22,12 @@ interface PasswordGateProps {
    * which a locked site still serves (proxy.ts, UNGATED_PAGES).
    */
   legalLinks?: { href: string; label: string }[];
+  /** Photos for the picture panel; without any it shows the stock picture. */
+  images?: GateImage[];
+  /** `split` fills the window the way the split hero on the home page does. */
+  layout?: GateConfig['layout'];
+  /** The site's own wording; anything unset keeps the built-in text. */
+  texts?: Pick<GateConfig, 'kicker' | 'text' | 'passwordLabel' | 'button' | 'error'>;
 }
 
 /** Whole seconds from a `Retry-After` header, or null when there is none. */
@@ -32,8 +41,13 @@ export default function PasswordGate({
   title,
   type = 'subpage',
   legalLinks = [],
+  images = [],
+  layout = 'card',
+  texts = {},
 }: PasswordGateProps) {
   const t = useDictionary();
+  const split = layout === 'split';
+  const passwordLabel = texts.passwordLabel ?? t.password.placeholder;
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -64,7 +78,7 @@ export default function PasswordGate({
         window.location.reload();
       } else if (res.status === 401) {
         shouldRefocusRef.current = true;
-        setError(t.password.incorrect);
+        setError(texts.error ?? t.password.incorrect);
         setPassword('');
       } else if (res.status === 429) {
         // The limit says nothing about the password, which may well be right:
@@ -81,14 +95,27 @@ export default function PasswordGate({
   }
 
   return (
-    <div className={styles.gate}>
+    <div className={split ? `${styles.gate} ${styles.split}` : styles.gate}>
       <div className={styles.card}>
-        <div className={styles.visual} aria-hidden="true" />
+        {images.length > 0 ? (
+          // Not aria-hidden: with several photos it holds the pause button.
+          <div className={`${styles.visual} ${styles.visualPhotos}`}>
+            <HeroCarousel
+              images={images}
+              sizes={split ? '(max-width: 719px) 100vw, 50vw' : '(max-width: 719px) 400px, 380px'}
+            />
+          </div>
+        ) : (
+          <div className={styles.visual} aria-hidden="true" />
+        )}
         <div className={styles.content}>
-          <h2 className={styles.title}>{title}</h2>
+          {texts.kicker && <p className={`${styles.kicker} hero__subtitle`}>{texts.kicker}</p>}
+          {/* The split layout borrows the home page's title, so every preset
+              sets both alike. */}
+          <h2 className={split ? `${styles.title} hero__title` : styles.title}>{title}</h2>
           <p className={styles.subtitle}>
             {type === 'site'
-              ? t.password.siteSubtitle
+              ? (texts.text ?? t.password.siteSubtitle)
               : type === 'page'
                 ? t.password.pageSubtitle
                 : type === 'journal'
@@ -105,8 +132,8 @@ export default function PasswordGate({
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={t.password.placeholder}
-                aria-label={t.password.placeholder}
+                placeholder={passwordLabel}
+                aria-label={passwordLabel}
                 className={styles.input}
                 autoFocus
                 required
@@ -177,7 +204,7 @@ export default function PasswordGate({
                   {t.password.verifying}
                 </>
               ) : (
-                t.password.submit
+                (texts.button ?? t.password.submit)
               )}
             </button>
           </form>

@@ -13,8 +13,10 @@ const config = {
   lang: 'en',
   legal: { enabled: true },
   privacy: { enabled: true },
+  gate: { layout: 'card', image: 'stock' } as GateConfig,
 };
 let privacy = true;
+let images: { src: string }[] = [];
 
 vi.mock('@/lib/config', () => ({
   getConfig: () => config,
@@ -27,46 +29,84 @@ vi.mock('@/lib/auth', () => ({
 vi.mock('@/lib/privacy', () => ({
   privacyAvailable: () => privacy,
 }));
+vi.mock('@/lib/gate', () => ({
+  loadGateImages: async () => images,
+}));
 
+import type { GateConfig } from '@/lib/config/schema';
 import GatePage from '../gate/page';
 
-const html = () => renderToStaticMarkup(<GatePage />);
+const html = async () => renderToStaticMarkup(await GatePage());
 
 describe('site gate page', () => {
   beforeEach(() => {
     config.lang = 'en';
     config.legal.enabled = true;
     privacy = true;
+    images = [];
+    config.gate = { layout: 'card', image: 'stock' };
   });
 
-  it('links the legal notice and the privacy policy', () => {
-    const out = html();
+  it('links the legal notice and the privacy policy', async () => {
+    const out = await html();
     expect(out).toContain('href="/impressum"');
     expect(out).toContain('href="/privacy"');
     expect(out).toContain('aria-label="Legal information"');
   });
 
-  it('leaves out a page that is switched off', () => {
+  it('leaves out a page that is switched off', async () => {
     config.legal.enabled = false;
-    expect(html()).not.toContain('href="/impressum"');
-    expect(html()).toContain('href="/privacy"');
+    expect(await html()).not.toContain('href="/impressum"');
+    expect(await html()).toContain('href="/privacy"');
 
     config.legal.enabled = true;
     privacy = false;
-    expect(html()).toContain('href="/impressum"');
-    expect(html()).not.toContain('href="/privacy"');
+    expect(await html()).toContain('href="/impressum"');
+    expect(await html()).not.toContain('href="/privacy"');
   });
 
-  it('renders no empty link list when neither page exists', () => {
+  it('renders no empty link list when neither page exists', async () => {
     config.legal.enabled = false;
     privacy = false;
-    expect(html()).not.toContain('<nav');
+    expect(await html()).not.toContain('<nav');
   });
 
-  it('labels the links in the site language', () => {
+  it('labels the links in the site language', async () => {
     config.lang = 'de';
-    const out = html();
+    const out = await html();
     expect(out).toContain('>Impressum</a>');
     expect(out).toContain('>Datenschutz</a>');
+  });
+
+  it('shows the photos when there are any, and no photo otherwise', async () => {
+    expect(await html()).not.toContain('<img');
+
+    images = [{ src: '/api/image/one' }, { src: '/api/image/two' }];
+    const out = await html();
+    expect(out).toContain(encodeURIComponent('/api/image/one'));
+    expect(out).toContain(encodeURIComponent('/api/image/two'));
+  });
+
+  it('uses the site wording where it is set and the built-in one elsewhere', async () => {
+    config.gate = {
+      layout: 'split',
+      image: 'stock',
+      kicker: 'Resor',
+      title: 'Album',
+      text: 'Skriv <lösenordet>',
+      button: 'Visa',
+    };
+    const out = await html();
+    expect(out).toContain('>Resor</p>');
+    expect(out).toContain('>Album</h2>');
+    expect(out).toContain('Skriv &lt;lösenordet&gt;');
+    expect(out).toContain('>Visa</button>');
+    expect(out).toContain('placeholder="Enter password"');
+    expect(out).not.toContain('This site is password-protected.');
+  });
+
+  it('hands the browser no Immich asset ID', async () => {
+    config.gate = { layout: 'split', image: 'photo', photo: 'raw-asset-id' };
+    expect(JSON.stringify(await GatePage())).not.toContain('raw-asset-id');
   });
 });

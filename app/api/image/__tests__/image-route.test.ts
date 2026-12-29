@@ -7,12 +7,16 @@ import { GET } from '../[id]/route';
 import { encodeAssetId } from '@/lib/tokens';
 import { immich, ImmichUnavailableError } from '@/lib/immich';
 import { diskImageCache } from '@/lib/diskCache';
+import type { GateConfig } from '@/lib/config/schema';
 
 const published = vi.hoisted(() => ({
   value: true,
   asked: [] as string[],
   admin: false,
   sitePassword: undefined as string | undefined,
+  locked: false,
+  gate: { layout: 'card', image: 'stock' } as GateConfig,
+  heroImages: [] as string[],
 }));
 vi.mock('@/lib/publishedAssets', () => ({
   isPublishedAsset: async (id: string) => {
@@ -24,7 +28,8 @@ vi.mock('@/lib/admin/auth', () => ({
   isAdminAuthenticated: async () => published.admin,
 }));
 vi.mock('@/lib/auth', () => ({
-  siteLockResponse: () => null,
+  siteLockResponse: () =>
+    published.locked ? Response.json({ error: 'locked' }, { status: 401 }) : null,
 }));
 vi.mock('@/lib/config', async () => {
   const actual = await vi.importActual<typeof import('@/lib/config')>('@/lib/config');
@@ -33,6 +38,8 @@ vi.mock('@/lib/config', async () => {
     getConfig: () => ({
       ...actual.getConfig(),
       sitePassword: published.sitePassword,
+      gate: published.gate,
+      heroImages: published.heroImages,
     }),
   };
 });
@@ -75,6 +82,45 @@ describe('GET /api/image/[id]', () => {
     published.value = true;
     published.admin = false;
     published.sitePassword = undefined;
+    published.locked = false;
+    published.gate = { layout: 'card', image: 'stock' };
+    published.heroImages = [];
+  });
+
+  describe('on a locked site', () => {
+    const OTHER_ID = '99999999-2222-3333-4444-555555555555';
+
+    beforeEach(() => {
+      published.locked = true;
+      published.sitePassword = 'secret';
+      published.heroImages = [ASSET_ID];
+      mockStream.mockResolvedValue(fakeBody('image/jpeg'));
+    });
+
+    it('refuses a hero photo while the page shows the stock picture', async () => {
+      expect((await call(encodeAssetId(ASSET_ID))).status).toBe(401);
+      expect(mockStream).not.toHaveBeenCalled();
+    });
+
+    it('serves a hero photo when the password page shows it, uncached', async () => {
+      published.gate = { layout: 'card', image: 'hero' };
+      const res = await call(encodeAssetId(ASSET_ID));
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    });
+
+    it('serves the one photo picked for the page, and the hero photos no more', async () => {
+      published.gate = { layout: 'card', image: 'photo', photo: OTHER_ID };
+      expect((await call(encodeAssetId(OTHER_ID))).status).toBe(200);
+      expect((await call(encodeAssetId(ASSET_ID))).status).toBe(401);
+    });
+
+    it('still refuses every other photo and an invalid token', async () => {
+      published.gate = { layout: 'card', image: 'hero' };
+      expect((await call(encodeAssetId(OTHER_ID))).status).toBe(401);
+      expect((await call('not-a-token')).status).toBe(401);
+      expect(mockStream).not.toHaveBeenCalled();
+    });
   });
 
   it('rejects a raw Immich UUID instead of an encoded token', async () => {

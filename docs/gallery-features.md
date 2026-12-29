@@ -51,6 +51,29 @@ sitePassword: 'scrypt:...'
 rotated without editing (or backing up) `settings.yaml`. It accepts the same
 three storage formats as every other gate.
 
+#### The password page
+
+What visitors see before they are in is set under **Settings › Security &
+Protection › Password page**, or in `settings.yaml`. Every key is optional:
+
+```yaml
+gate:
+  layout: split # card (default) | split: fills the window like the split hero
+  image: hero # stock (default) | hero: the home page photos | photo: one photo
+  photo: '…' # Immich asset ID, only with image: photo
+  kicker: 'Photos from our travels' # small line above the heading
+  title: 'Family album' # default: the site title
+  text: 'Enter the password from your invitation.'
+  passwordLabel: 'Password'
+  button: 'Show the photos'
+  error: 'That password is not right.'
+```
+
+A text left out keeps the built-in one in the site's language. The picture is
+`stock` by default because the other two make those photos, and only those,
+visible to anyone who has the address. If Immich cannot be reached, the page
+falls back to the stock picture.
+
 Unlike the per-page gates, this one is enforced in `proxy.ts`, before the
 requested page renders at all. That matters: a gate that merely swapped the page
 for a login form would still have let the page produce its payload, album names
@@ -65,6 +88,7 @@ These stay reachable on a locked site:
 | `/admin`                   | It has its own password, and it is where `sitePassword` is set.                                                                       |
 | `/install`                 | A fresh deployment has to be configurable before it can be locked.                                                                    |
 | `/impressum`, `/privacy`   | The password page is public and links them; a German Impressum must be reachable directly. Neither shows an album or the site's menu. |
+| Password page photos       | Only with `gate.image` set to `hero` or `photo`: `/api/image` serves the photos the page shows. Every other image stays locked.       |
 | `/contact`, `/api/contact` | The Impressum links the form as its second contact channel. Honeypot, fill-time check and rate limit apply as on an open site.        |
 
 A legal or contact page that is switched off is still a 404 on a locked site.

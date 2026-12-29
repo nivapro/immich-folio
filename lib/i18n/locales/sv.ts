@@ -125,7 +125,7 @@ export const sv: Dictionary = {
     initFailed: 'Kartan kunde inte startas',
     zoomIn: 'Zooma in',
     zoomOut: 'Zooma ut',
-    globeToggle: 'Slå på eller av globvyn',
+    globeToggle: 'Slå på eller av jordgloben',
     twoFingersHint: 'Använd två fingrar för att flytta kartan',
     leafletTitle: 'Ett JavaScript-bibliotek för interaktiva kartor',
     empty: 'Det finns inga bilder med platsinformation än.',

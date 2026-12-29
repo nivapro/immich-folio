@@ -6,12 +6,13 @@
 title: "My Portfolio"
 subtitle: "A visual journal"
 
-# Interface language of the visitor-facing site: "en", "de", "fr", "es", "it", "nl", "ja" or "zh-CN".
+# Interface language of the visitor-facing site: "en", "de", "fr", "es", "it", "nl", "sv", "ja" or "zh-CN".
 # Any other value still sets <html lang> and date formatting, but the
 # interface stays English.
 lang: "en"
 
-# Language of the admin panel, same values. Leave it out to follow `lang`.
+# Language of the admin panel, same values except "sv", which
+# is translated for visitors only. Leave it out to follow `lang`.
 # adminLang: "en"
 
 # ── SEO & Metadata ───────────────────────────────────────────────

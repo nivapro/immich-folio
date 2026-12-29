@@ -237,6 +237,7 @@ lightbox, the password gate, the proofing dialog, the legal notice, error pages
 | `es`    | Spanish            |
 | `it`    | Italian            |
 | `nl`    | Dutch              |
+| `sv`    | Swedish            |
 | `ja`    | Japanese           |
 | `zh-CN` | Chinese Simplified |
 | `ru`    | Russian            |
@@ -253,7 +254,9 @@ for it yet. That is deliberate — claiming `lang="en"` on a Korean site would b
 worse for screen readers than an English interface on a page correctly marked
 as Korean.
 
-The admin panel has a language of its own, `adminLang`, with the same values.
+The admin panel has a language of its own, `adminLang`, with the same values
+except `sv`: Swedish covers the visitor interface only, so a Swedish site gets
+an English panel unless `adminLang` picks another language.
 Left out, it follows `lang`; set it to run an English panel over a German site
 or the other way round. It is also under **Settings → General → Admin panel
 language**, and takes effect when the settings are saved. The whole panel is

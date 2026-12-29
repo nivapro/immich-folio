@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { SUPPORTED_LOCALES } from '../i18n';
+import { ADMIN_LOCALES } from '../i18n';
 import { getAdminDictionary, resolveAdminLocale, type AdminDictionary } from '../i18n/admin';
 import { adminEn } from '../i18n/admin/en';
 import { adminDe } from '../i18n/admin/de';
@@ -47,6 +47,13 @@ describe('resolveAdminLocale', () => {
     expect(resolveAdminLocale('zh-Hant', 'de')).toBe('en');
     expect(resolveAdminLocale(undefined, 'ko')).toBe('en');
     expect(resolveAdminLocale(undefined, undefined)).toBe('en');
+  });
+
+  it('falls back to English for a language only the visitor interface has', () => {
+    expect(resolveAdminLocale(undefined, 'sv')).toBe('en');
+    expect(resolveAdminLocale('sv', 'de')).toBe('en');
+    expect(resolveAdminLocale('de', 'sv')).toBe('de');
+    expect(getAdminDictionary('sv')).toBe(adminEn);
   });
 
   it('drops the region subtag', () => {
@@ -406,14 +413,14 @@ const TRANSLATIONS: [string, AdminDictionary, string[]][] = [
 describe('admin dictionaries', () => {
   it('have a parity check below for every non-English locale', () => {
     expect(TRANSLATIONS.map(([code]) => code).sort()).toEqual(
-      SUPPORTED_LOCALES.filter((l) => l !== 'en').sort(),
+      ADMIN_LOCALES.filter((l) => l !== 'en').sort(),
     );
   });
 
   it('each dictionary is the one getAdminDictionary serves', () => {
     expect(getAdminDictionary('en')).toBe(adminEn);
     for (const [code, dict] of TRANSLATIONS) {
-      expect(getAdminDictionary(code as (typeof SUPPORTED_LOCALES)[number])).toBe(dict);
+      expect(getAdminDictionary(code as (typeof ADMIN_LOCALES)[number])).toBe(dict);
     }
   });
 
@@ -525,7 +532,7 @@ describe('slug collision reasons', () => {
   });
 
   it('name the slug in every language', () => {
-    for (const locale of SUPPORTED_LOCALES) {
+    for (const locale of ADMIN_LOCALES) {
       const t = getAdminDictionary(locale).pages.collision;
       for (const kind of kinds) {
         expect(describeCollision('trips', { kind } as SlugCollision, t)).toContain('trips');

@@ -446,7 +446,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Passwortseite',
     sub: 'Was Besucher sehen, bevor sie das Website-Passwort eingeben.',
     layout: 'Aufteilung',
-    layouts: { card: 'Karte in der Mitte', split: 'Füllt das Fenster' },
+    layouts: { card: 'Karte in der Mitte', home: 'Wie die Startseite' },
     image: 'Bild',
     images: {
       stock: 'Mitgeliefertes Bild',
@@ -456,6 +456,7 @@ export const settings: AdminDictionary['settings'] = {
     pickPhoto: 'Foto auswählen',
     changePhoto: 'Foto ändern',
     imagePublic: 'Diese Fotos sind ohne Passwort für alle sichtbar, die die Adresse kennen.',
+    imageNone: 'Der Stil der Startseite hat kein Bild, daher zeigt auch diese Seite keins.',
     kicker: 'Zeile über der Überschrift',
     heading: 'Überschrift',
     text: 'Beschreibung',

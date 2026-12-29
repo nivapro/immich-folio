@@ -459,7 +459,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Página de contraseña',
     sub: 'Lo que ven los visitantes antes de introducir la contraseña del sitio.',
     layout: 'Disposición',
-    layouts: { card: 'Tarjeta en el centro', split: 'Ocupa toda la ventana' },
+    layouts: { card: 'Tarjeta en el centro', home: 'Como la página de inicio' },
     image: 'Imagen',
     images: {
       stock: 'Imagen incluida',
@@ -469,6 +469,8 @@ export const settings: AdminDictionary['settings'] = {
     pickPhoto: 'Elegir una foto',
     changePhoto: 'Cambiar foto',
     imagePublic: 'Estas fotos son visibles sin contraseña para cualquiera que tenga la dirección.',
+    imageNone:
+      'El estilo de la página de inicio no tiene imagen, así que esta página tampoco la muestra.',
     kicker: 'Línea sobre el título',
     heading: 'Título',
     text: 'Texto',

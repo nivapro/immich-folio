@@ -664,7 +664,8 @@ export function resolveColorMode(raw?: string): ColorMode {
   return (COLOR_MODES as string[]).includes(raw ?? '') ? (raw as ColorMode) : 'dark';
 }
 
-export const GATE_LAYOUTS = ['card', 'split'] as const;
+/** `home` takes the shape of the home page, whichever `theme.heroStyle` that is. */
+export const GATE_LAYOUTS = ['card', 'home'] as const;
 /** Anything but `stock` makes photos visible to anyone who has the address. */
 export const GATE_IMAGES = ['stock', 'hero', 'photo'] as const;
 

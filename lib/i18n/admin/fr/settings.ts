@@ -435,7 +435,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Page de mot de passe',
     sub: 'Ce que voient les visiteurs avant de saisir le mot de passe du site.',
     layout: 'Disposition',
-    layouts: { card: 'Carte au centre', split: 'Remplit la fenêtre' },
+    layouts: { card: 'Carte au centre', home: 'Comme la page d’accueil' },
     image: 'Image',
     images: {
       stock: 'Image fournie',
@@ -445,6 +445,8 @@ export const settings: AdminDictionary['settings'] = {
     pickPhoto: 'Choisir une photo',
     changePhoto: 'Changer de photo',
     imagePublic: 'Ces photos sont visibles sans mot de passe par toute personne ayant l’adresse.',
+    imageNone:
+      'Le style de la page d’accueil n’a pas d’image, cette page n’en affiche donc pas non plus.',
     kicker: 'Ligne au-dessus du titre',
     heading: 'Titre',
     text: 'Texte',

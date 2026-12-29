@@ -430,7 +430,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Wachtwoordpagina',
     sub: 'Wat bezoekers zien voordat ze het sitewachtwoord invoeren.',
     layout: 'Indeling',
-    layouts: { card: 'Kaart in het midden', split: 'Vult het venster' },
+    layouts: { card: 'Kaart in het midden', home: 'Zoals de startpagina' },
     image: 'Afbeelding',
     images: {
       stock: 'Meegeleverde afbeelding',
@@ -440,6 +440,7 @@ export const settings: AdminDictionary['settings'] = {
     pickPhoto: 'Foto kiezen',
     changePhoto: 'Foto wijzigen',
     imagePublic: 'Deze foto’s zijn zonder wachtwoord zichtbaar voor iedereen die het adres heeft.',
+    imageNone: 'De stijl van de startpagina heeft geen afbeelding, dus deze pagina ook niet.',
     kicker: 'Regel boven de kop',
     heading: 'Kop',
     text: 'Tekst',

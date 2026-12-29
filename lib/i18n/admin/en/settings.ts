@@ -434,7 +434,7 @@ export const settings = {
     title: 'Password Page',
     sub: 'What visitors see before they enter the site password.',
     layout: 'Layout',
-    layouts: { card: 'Card in the middle', split: 'Fills the window' },
+    layouts: { card: 'Card in the middle', home: 'Same as the home page' },
     image: 'Picture',
     images: {
       stock: 'Built-in picture',
@@ -444,6 +444,7 @@ export const settings = {
     pickPhoto: 'Pick a photo',
     changePhoto: 'Change photo',
     imagePublic: 'These photos are visible to anyone who has the address, without the password.',
+    imageNone: 'The home page style has no picture, so this page shows none either.',
     kicker: 'Line above the heading',
     heading: 'Heading',
     text: 'Text',

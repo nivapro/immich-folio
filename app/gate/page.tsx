@@ -52,7 +52,7 @@ export default async function GatePage() {
       type="site"
       legalLinks={legalLinks}
       images={await loadGateImages(config)}
-      layout={layout}
+      homeStyle={layout === 'home' ? config.theme.heroStyle : undefined}
       texts={{ kicker, text, passwordLabel, button, error }}
     />
   );

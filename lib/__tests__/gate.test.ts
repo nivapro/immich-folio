@@ -8,12 +8,16 @@ vi.mock('@/lib/urls', () => ({
 }));
 
 import { gatePhotoIds, loadGateImages } from '@/lib/gate';
-import { resolveGate, type GateYaml } from '@/lib/config/schema';
+import { resolveGate, type GateYaml, type ThemeConfig } from '@/lib/config/schema';
 import { validateSettings } from '@/lib/config/settingsSchema';
 import { immich } from '@/lib/immich';
 
 const getAssetInfo = vi.mocked(immich.getAssetInfo);
-const config = (gate: GateYaml) => ({ gate: resolveGate(gate), heroImages: ['a', 'b'] });
+const config = (
+  gate: GateYaml,
+  heroStyle: ThemeConfig['heroStyle'] = 'split',
+  heroImages = ['a', 'b'],
+) => ({ gate: resolveGate(gate), heroImages, theme: { heroStyle } });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -54,6 +58,24 @@ describe('gatePhotoIds', () => {
   });
 });
 
+describe('gatePhotoIds in the shape of the home page', () => {
+  const hero = { layout: 'home', image: 'hero' };
+
+  it('opens nothing for the styles without a picture, unless the card is used', () => {
+    for (const style of ['minimal', 'typographic'] as const) {
+      expect(gatePhotoIds(config(hero, style))).toEqual([]);
+      expect(gatePhotoIds(config({ ...hero, image: 'photo', photo: 'c' }, style))).toEqual([]);
+      expect(gatePhotoIds(config({ image: 'hero' }, style))).toEqual(['a', 'b']);
+    }
+  });
+
+  it('opens only the four photos the mosaic has room for', () => {
+    const photos = ['a', 'b', 'c', 'd', 'e'];
+    expect(gatePhotoIds(config(hero, 'mosaic', photos))).toEqual(['a', 'b', 'c', 'd']);
+    expect(gatePhotoIds(config(hero, 'fullbleed', photos))).toEqual(photos);
+  });
+});
+
 describe('loadGateImages', () => {
   it('returns every photo in order, without a camera line', async () => {
     expect(await loadGateImages(config({ image: 'hero' }))).toEqual([
@@ -76,7 +98,7 @@ describe('loadGateImages', () => {
 
 describe('the gate setting', () => {
   it('accepts texts and rejects other types on save', () => {
-    expect(validateSettings({ gate: { layout: 'split', title: 'Hi' } })).toEqual({ ok: true });
+    expect(validateSettings({ gate: { layout: 'home', title: 'Hi' } })).toEqual({ ok: true });
     expect(validateSettings({ gate: { title: 3 } })).toMatchObject({
       ok: false,
       errors: [{ field: 'gate.title' }],

@@ -14,6 +14,7 @@ const config = {
   legal: { enabled: true },
   privacy: { enabled: true },
   gate: { layout: 'card', image: 'stock' } as GateConfig,
+  theme: { heroStyle: 'split' as ThemeConfig['heroStyle'] },
 };
 let privacy = true;
 let images: { src: string }[] = [];
@@ -33,7 +34,7 @@ vi.mock('@/lib/gate', () => ({
   loadGateImages: async () => images,
 }));
 
-import type { GateConfig } from '@/lib/config/schema';
+import type { GateConfig, ThemeConfig } from '@/lib/config/schema';
 import GatePage from '../gate/page';
 
 const html = async () => renderToStaticMarkup(await GatePage());
@@ -89,7 +90,7 @@ describe('site gate page', () => {
 
   it('uses the site wording where it is set and the built-in one elsewhere', async () => {
     config.gate = {
-      layout: 'split',
+      layout: 'home',
       image: 'stock',
       kicker: 'Resor',
       title: 'Album',
@@ -105,8 +106,22 @@ describe('site gate page', () => {
     expect(out).not.toContain('This site is password-protected.');
   });
 
+  it.each(['split', 'fullbleed', 'minimal', 'stacked', 'typographic', 'mosaic', 'cover'] as const)(
+    'takes the shape of a %s home page, with the form and without its links',
+    async (heroStyle) => {
+      config.theme.heroStyle = heroStyle;
+      expect(await html()).not.toContain('hero--');
+
+      config.gate = { layout: 'home', image: 'stock' };
+      const out = await html();
+      expect(out).toContain(`hero--${heroStyle}`);
+      expect(out).toContain('id="password-input"');
+      expect(out).not.toContain('hero__nav');
+    },
+  );
+
   it('hands the browser no Immich asset ID', async () => {
-    config.gate = { layout: 'split', image: 'photo', photo: 'raw-asset-id' };
+    config.gate = { layout: 'home', image: 'photo', photo: 'raw-asset-id' };
     expect(JSON.stringify(await GatePage())).not.toContain('raw-asset-id');
   });
 });

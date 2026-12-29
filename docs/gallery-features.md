@@ -58,7 +58,7 @@ Protection › Password page**, or in `settings.yaml`. Every key is optional:
 
 ```yaml
 gate:
-  layout: split # card (default) | split: fills the window like the split hero
+  layout: home # card (default) | home: same shape as the home page
   image: hero # stock (default) | hero: the home page photos | photo: one photo
   photo: '…' # Immich asset ID, only with image: photo
   kicker: 'Photos from our travels' # small line above the heading
@@ -68,6 +68,10 @@ gate:
   button: 'Show the photos'
   error: 'That password is not right.'
 ```
+
+With `layout: home` the page follows `theme.heroStyle`, so it changes along with
+the home page. The form stands where the home page has its links. The minimal and
+typographic styles have no picture, and then no photo is opened either.
 
 A text left out keeps the built-in one in the site's language. The picture is
 `stock` by default because the other two make those photos, and only those,

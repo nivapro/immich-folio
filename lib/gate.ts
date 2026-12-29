@@ -9,7 +9,9 @@ import type { AppConfig } from './config/schema';
 import { immich } from './immich';
 import { assetPlaceholder, imageUrl } from './urls';
 
-type GatePhotoConfig = Pick<AppConfig, 'gate' | 'heroImages'>;
+type GatePhotoConfig = Pick<AppConfig, 'gate' | 'heroImages'> & {
+  theme: Pick<AppConfig['theme'], 'heroStyle'>;
+};
 
 export interface GateImage {
   src: string;
@@ -17,8 +19,12 @@ export interface GateImage {
 }
 
 /** Asset IDs the password page shows, and a locked site therefore serves. */
-export function gatePhotoIds({ gate, heroImages }: GatePhotoConfig): string[] {
-  if (gate.image === 'hero') return heroImages;
+export function gatePhotoIds({ gate, heroImages, theme }: GatePhotoConfig): string[] {
+  const home = gate.layout === 'home' ? theme.heroStyle : null;
+  // These two show no photo, so a locked site must not serve one either.
+  if (home === 'minimal' || home === 'typographic') return [];
+  // The mosaic has four cells, here as on the home page.
+  if (gate.image === 'hero') return home === 'mosaic' ? heroImages.slice(0, 4) : heroImages;
   if (gate.image === 'photo' && gate.photo) return [gate.photo];
   return [];
 }

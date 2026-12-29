@@ -5,7 +5,7 @@ import * as Icons from '../Icons';
 import AssetPicker from '../AssetPicker';
 import { GATE_IMAGES, GATE_LAYOUTS, resolveGate } from '@/lib/config/schema';
 import { getDictionary, resolveLocale } from '@/lib/i18n';
-import { SplitSection } from './fields';
+import { effectiveTheme, SplitSection } from './fields';
 import type { SectionProps } from './types';
 import { useAdminDictionary } from '../AdminI18n';
 
@@ -20,6 +20,11 @@ export default function GateSection({
   const [showPicker, setShowPicker] = useState(false);
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   const { layout, image, photo } = resolveGate(settings.gate);
+
+  // Two home page styles are text only, and the password page follows them.
+  const { heroStyle } = effectiveTheme(settings.theme);
+  const textOnly = layout === 'home' && (heroStyle === 'minimal' || heroStyle === 'typographic');
+  const hint = textOnly ? t.imageNone : image === 'stock' ? null : t.imagePublic;
 
   // The built-in wording in the site's language, shown as the placeholder: it
   // is what an empty field gives the visitor.
@@ -61,7 +66,8 @@ export default function GateSection({
             id="gate-image"
             value={image}
             onChange={(e) => update('gate.image', e.target.value)}
-            aria-describedby={image === 'stock' ? undefined : 'gate-image-public'}
+            disabled={textOnly}
+            aria-describedby={hint ? 'gate-image-hint' : undefined}
           >
             {GATE_IMAGES.map((value) => (
               <option key={value} value={value}>
@@ -72,7 +78,7 @@ export default function GateSection({
         </div>
       </div>
 
-      {image === 'photo' && (
+      {image === 'photo' && !textOnly && (
         <div className="v3-surface-box v3-about-portrait">
           <div className="v3-about-avatar" aria-hidden="true">
             {photo && failedPhoto !== photo ? (
@@ -107,9 +113,9 @@ export default function GateSection({
           onClose={() => setShowPicker(false)}
         />
       )}
-      {image !== 'stock' && (
-        <p id="gate-image-public" className="admin-field-hint">
-          {t.imagePublic}
+      {hint && (
+        <p id="gate-image-hint" className="admin-field-hint">
+          {hint}
         </p>
       )}
 

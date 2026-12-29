@@ -39,7 +39,7 @@ lang: "en"
 # The password page itself. All optional; a text left out keeps the built-in one.
 # With image hero or photo, those photos are visible without the password.
 # gate:
-#   layout: split        # card (default) or split
+#   layout: home         # card (default) or home: same shape as the home page
 #   image: hero          # stock (default), hero or photo
 #   photo: "asset-uuid"  # only with image: photo
 #   kicker: "Photos from our travels"

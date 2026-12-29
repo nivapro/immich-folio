@@ -198,7 +198,7 @@ export const sv: Dictionary = {
     shortcutDownload: 'Ladda ner originalet',
     shortcutSlideshow: 'Bildspel',
     shortcutSlideshowRunning: (seconds: number) => `Bildspel – ${seconds} s per bild`,
-    slideshowStopped: 'Bildspelet har stoppats',
+    slideshowStopped: 'Bildspelet är avslutat',
     slideshowRunning: (seconds: number) =>
       `Bildspelet pågår, ${plural(seconds, 'sekund', 'sekunder')} per bild`,
     slideshowPlay: 'Starta bildspel',

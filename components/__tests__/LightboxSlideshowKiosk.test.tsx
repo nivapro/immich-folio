@@ -158,6 +158,39 @@ describe('Lightbox slideshow crossfade & exhibition controls (#886)', () => {
     expect(img.className).toContain('kenBurnsActive');
   });
 
+  it('keeps Ken Burns active on the outgoing layer and survives cloned assets mid-crossfade', () => {
+    const { rerender } = render(<Harness assets={ASSETS} initialSlideshow />);
+    const dialog = screen.getByRole('dialog');
+    const first = dialog.querySelector<HTMLImageElement>('img[src^="/p/a1"]')!;
+    fireEvent.load(first);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Slideshow options' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Subtle pan and zoom' }));
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+
+    const outgoing = dialog.querySelector<HTMLImageElement>(
+      'img[src^="/p/a1"][aria-hidden="true"]',
+    );
+    expect(outgoing).not.toBeNull();
+    expect(outgoing?.className).toContain('kenBurnsActive');
+    expect(outgoing?.style.getPropertyValue('--kb-x')).not.toBe('');
+    expect(outgoing?.style.getPropertyValue('--kb-y')).not.toBe('');
+
+    const clonedAssets = ASSETS.map((item) => ({ ...item }));
+    expect(() => rerender(<Harness assets={clonedAssets} initialSlideshow />)).not.toThrow();
+
+    const outgoingAfterRerender = dialog.querySelector<HTMLImageElement>(
+      'img[src^="/p/a1"][aria-hidden="true"]',
+    );
+    expect(outgoingAfterRerender).not.toBeNull();
+    expect(outgoingAfterRerender?.className).toContain('kenBurnsActive');
+    expect(outgoingAfterRerender?.style.getPropertyValue('--kb-x')).not.toBe('');
+    expect(outgoingAfterRerender?.style.getPropertyValue('--kb-y')).not.toBe('');
+  });
+
   it('renders the museum-style placard when toggled on and keeps it visible when idle', async () => {
     render(<Harness initialSlideshow />);
     const dialog = screen.getByRole('dialog');

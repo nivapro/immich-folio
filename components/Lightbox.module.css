@@ -1818,7 +1818,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .crossfadeOutgoing,
+  .crossfadeOutgoingFade,
+  .crossfadeOutgoingFade.kenBurnsActive,
   .crossfadeIncoming,
+  .crossfadeOutgoing ~ .crossfadeIncomingLoaded,
+  .crossfadeOutgoing ~ .crossfadeIncomingLoaded.kenBurnsActive,
   .exhibitionPlacard {
     transition: none;
     animation: none;

@@ -175,7 +175,11 @@ export function Lightbox({
   const reducedMotion = usePrefersReducedMotion();
   const { exifData, exifLoading, fetchExif, clearExif } = useExif();
   const [imageLoaded, setImageLoaded] = useState(false);
-  const [outgoingAsset, setOutgoingAsset] = useState<PhotoItem | null>(null);
+  const [outgoingAsset, setOutgoingAsset] = useState<{
+    asset: PhotoItem;
+    index: number;
+    retryCount: number;
+  } | null>(null);
   const [mediaError, setMediaError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   /**
@@ -260,7 +264,9 @@ export function Lightbox({
     const previous = assets[shownIndex];
     const shouldCrossfade = isCrossfadeStage && !reducedMotion && previous?.type === 'image';
     setShownIndex(currentIndex);
-    setOutgoingAsset(shouldCrossfade ? previous : null);
+    setOutgoingAsset(
+      shouldCrossfade && previous ? { asset: previous, index: shownIndex, retryCount } : null,
+    );
     setImageLoaded(false);
     setMediaError(false);
     setRetryCount(0);
@@ -631,7 +637,8 @@ export function Lightbox({
   }, [showQrOverlay, mounted, routePathname, siteUrl]);
 
   const kenBurnsStyle = (index: number) => {
-    const variant = KEN_BURNS_VARIANTS[index % KEN_BURNS_VARIANTS.length];
+    const len = KEN_BURNS_VARIANTS.length;
+    const variant = KEN_BURNS_VARIANTS[((index % len) + len) % len];
     return {
       '--kb-duration': `${(slideshowSeconds ?? 0) + 1.2}s`,
       '--kb-x': variant.x,
@@ -736,12 +743,12 @@ export function Lightbox({
           // and its pan and zoom carries on through the fade instead of resetting.
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            key={`${activeOutgoing.id}-0`}
+            key={`${activeOutgoing.asset.id}-${activeOutgoing.retryCount}`}
             className={`${styles.crossfadeLayer} ${styles.crossfadeOutgoing}${
               imageLoaded ? ` ${styles.crossfadeOutgoingFade}` : ''
             }${kenBurns ? ` ${styles.kenBurnsActive}` : ''}`}
-            style={kenBurns ? kenBurnsStyle(assets.indexOf(activeOutgoing)) : undefined}
-            src={canonicalImageUrl(activeOutgoing.previewUrl)}
+            style={kenBurns ? kenBurnsStyle(activeOutgoing.index) : undefined}
+            src={canonicalImageUrl(activeOutgoing.asset.previewUrl)}
             alt=""
             aria-hidden="true"
             draggable={false}

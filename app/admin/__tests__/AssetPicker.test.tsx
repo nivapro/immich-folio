@@ -74,4 +74,25 @@ describe('AssetPicker', () => {
     await net.answer('favorites=false', { assets: [asset('a1', 'all.jpg')], nextPage: null });
     expect(screen.getByRole('button', { name: /all\.jpg/ })).toBeTruthy();
   });
+
+  it('moves on to All Photos when the default Favorites is empty', async () => {
+    render(<AssetPicker onSelect={() => {}} onClose={() => {}} />);
+    await net.answer('favorites=true', { assets: [], nextPage: null });
+    await net.answer('favorites=false', { assets: [asset('a1', 'all.jpg')], nextPage: null });
+    expect(screen.getByRole('button', { name: /all\.jpg/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /All Photos/ }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+
+    // Chosen by hand it stays, and says why it is empty.
+    fireEvent.click(screen.getByRole('tab', { name: /Favorites/ }));
+    await net.answer('favorites=true', { assets: [], nextPage: null });
+    expect(screen.getByText(/No favorite photos found/)).toBeTruthy();
+  });
+
+  it('stays on Favorites when there are some', async () => {
+    render(<AssetPicker onSelect={() => {}} onClose={() => {}} />);
+    await net.answer('favorites=true', { assets: [asset('f1', 'fav.jpg')], nextPage: null });
+    expect(screen.getByRole('button', { name: /fav\.jpg/ })).toBeTruthy();
+  });
 });

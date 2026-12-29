@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import GeneralSection from '../settings/GeneralSection';
 import { AdminI18nProvider } from '../AdminI18n';
-import { SUPPORTED_LOCALES } from '@/lib/i18n';
+import { ADMIN_LOCALES } from '@/lib/i18n';
 
 /**
  * Settings › General › Admin panel language (#604): the panel's own language,
@@ -32,7 +32,14 @@ describe('Settings › General › Admin panel language', () => {
   it('offers every language the panel has a dictionary for', () => {
     const { select } = renderWith({});
     const values = [...select.options].map((o) => o.value);
-    expect(values).toEqual(['', ...SUPPORTED_LOCALES]);
+    expect(values).toEqual(['', ...ADMIN_LOCALES]);
+  });
+
+  it('offers Swedish for the site but not for the panel, which has no dictionary for it', () => {
+    const { select } = renderWith({ lang: 'sv' });
+    const siteSelect = screen.getByLabelText('Language') as HTMLSelectElement;
+    expect(siteSelect.selectedOptions[0].textContent).toBe('Svenska (SE)');
+    expect([...select.options].map((o) => o.value)).not.toContain('sv');
   });
 
   it('labels Japanese and Simplified Chinese explicitly with no duplicate ja option', () => {

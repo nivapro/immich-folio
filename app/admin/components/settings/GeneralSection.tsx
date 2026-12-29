@@ -14,6 +14,7 @@ import {
   isMapTileProvider,
 } from '@/lib/mapTiles';
 import {
+  ADMIN_LOCALES,
   GALLERY_FALLBACK_TITLES,
   SUPPORTED_LOCALES,
   resolveLocale,
@@ -35,6 +36,7 @@ const LOCALE_NAMES: Record<Locale, string> = {
   es: 'Español (ES)',
   it: 'Italiano (IT)',
   nl: 'Nederlands (NL)',
+  sv: 'Svenska (SE)',
   ja: '日本語 (Japanese)',
   'zh-CN': '简体中文 (Chinese Simplified)',
 };
@@ -331,7 +333,7 @@ export default function GeneralSection({
               aria-describedby="general-admin-language-hint"
             >
               <option value="">{t.adminLanguageSame}</option>
-              {SUPPORTED_LOCALES.map((locale) => (
+              {ADMIN_LOCALES.map((locale) => (
                 <option key={locale} value={locale}>
                   {LOCALE_NAMES[locale]}
                 </option>

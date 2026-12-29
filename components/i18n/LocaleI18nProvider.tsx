@@ -5,6 +5,7 @@ import { FrI18nProvider } from './FrI18nProvider';
 import { EsI18nProvider } from './EsI18nProvider';
 import { ItI18nProvider } from './ItI18nProvider';
 import { NlI18nProvider } from './NlI18nProvider';
+import { SvI18nProvider } from './SvI18nProvider';
 
 /**
  * Server-only dispatcher that renders only the configured locale's client
@@ -28,6 +29,8 @@ export function LocaleI18nProvider({
       return <ItI18nProvider>{children}</ItI18nProvider>;
     case 'nl':
       return <NlI18nProvider>{children}</NlI18nProvider>;
+    case 'sv':
+      return <SvI18nProvider>{children}</SvI18nProvider>;
     default:
       return <EnI18nProvider>{children}</EnI18nProvider>;
   }

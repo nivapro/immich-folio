@@ -9,9 +9,19 @@
 import type { en } from './locales/en';
 
 /** Locales with a dictionary. Anything else falls back to English. */
-export const SUPPORTED_LOCALES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'ja', 'zh-CN'] as const;
+export const SUPPORTED_LOCALES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'sv', 'ja', 'zh-CN'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
+
+/** Locales translated for visitors only; the admin panel shows English for them. */
+const VISITOR_ONLY_LOCALES = ['sv'] as const;
+
+export type AdminLocale = Exclude<Locale, (typeof VISITOR_ONLY_LOCALES)[number]>;
+
+/** Locales the admin panel has a dictionary for (`lib/i18n/admin/`). */
+export const ADMIN_LOCALES = SUPPORTED_LOCALES.filter(
+  (locale): locale is AdminLocale => !(VISITOR_ONLY_LOCALES as readonly string[]).includes(locale),
+);
 
 export const DEFAULT_LOCALE: Locale = 'en';
 
@@ -26,6 +36,7 @@ export const GALLERY_FALLBACK_TITLES: Record<Locale, string> = {
   es: 'Galería',
   it: 'Galleria',
   nl: 'Galerie',
+  sv: 'Galleri',
   ja: 'ギャラリー',
   'zh-CN': '画廊',
 };
@@ -77,6 +88,8 @@ export async function loadDictionary(locale: Locale): Promise<Dictionary> {
       return (await import('./locales/it')).it;
     case 'nl':
       return (await import('./locales/nl')).nl;
+    case 'sv':
+      return (await import('./locales/sv')).sv;
     case 'ja':
       return (await import('./locales/ja')).ja;
     case 'zh-CN':

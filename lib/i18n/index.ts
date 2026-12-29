@@ -14,21 +14,24 @@ import { fr } from './locales/fr';
 import { es } from './locales/es';
 import { it } from './locales/it';
 import { nl } from './locales/nl';
+import { sv } from './locales/sv';
 import { ja } from './locales/ja';
 import { zhCN } from './locales/zh-CN';
 import { DEFAULT_LOCALE, resolveLocale, type Dictionary, type Locale } from './locales';
 
 export {
   SUPPORTED_LOCALES,
+  ADMIN_LOCALES,
   DEFAULT_LOCALE,
   GALLERY_FALLBACK_TITLES,
   resolveLocale,
   loadDictionary,
   type Locale,
+  type AdminLocale,
   type Dictionary,
 } from './locales';
 
-const DICTIONARIES: Record<Locale, Dictionary> = { en, de, fr, es, it, nl, ja, 'zh-CN': zhCN };
+const DICTIONARIES: Record<Locale, Dictionary> = { en, de, fr, es, it, nl, sv, ja, 'zh-CN': zhCN };
 
 /** Dictionary for a locale (already resolved). */
 export function getDictionary(locale: Locale): Dictionary {

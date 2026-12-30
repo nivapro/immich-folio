@@ -6,7 +6,7 @@
  * at runtime.
  *
  * Visitors are addressed informally ("du"), as is standard in Swedish. The
- * journal is "Dagbok": the cognate "journal" means a medical record.
+ * journal is "Berättelser": the cognate "journal" means a medical record.
  */
 
 import type { Dictionary } from '../index';
@@ -20,7 +20,7 @@ export const sv: Dictionary = {
     home: 'Hem',
     about: 'Om mig',
     map: 'Karta',
-    journal: 'Dagbok',
+    journal: 'Berättelser',
     skipToContent: 'Hoppa till innehållet',
     mainNavAria: 'Huvudmeny',
     heroNavAria: 'Avsnitt',
@@ -31,7 +31,7 @@ export const sv: Dictionary = {
   common: {
     backTo: (label: string) => `Tillbaka till ${label}`,
     backToGallery: 'Tillbaka till galleriet',
-    backToJournal: 'Tillbaka till dagboken',
+    backToJournal: 'Tillbaka till berättelserna',
     demoBannerLabel: 'Information om demoläget',
     demoBanner: 'Demoläge – du ser medföljande exempelbilder utan ansluten Immich-server.',
     email: 'E-post',
@@ -143,9 +143,9 @@ export const sv: Dictionary = {
   },
 
   journal: {
-    title: 'Dagbok',
-    kicker: 'Berättelser & anteckningar',
-    subtitle: 'Berättelser i bild och anteckningar från resan.',
+    title: 'Berättelser',
+    kicker: 'Text & bild',
+    subtitle: 'Bilder och anteckningar från resan.',
     entryDescription: 'Inlägg',
     empty: 'Det finns inga publicerade inlägg än.',
     readStory: 'Läs berättelsen',

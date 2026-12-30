@@ -462,6 +462,9 @@ export const settings: AdminDictionary['settings'] = {
     text: 'Beschreibung',
     button: 'Schaltfläche',
     textsHint: 'Ein leeres Feld verwendet den darin angezeigten Text.',
+    skipHome: 'Startseite überspringen',
+    skipHomeDesc:
+      'Nach dem Passwort direkt zur ersten Seite im Menü. Ein Link zu einer anderen Seite öffnet weiterhin diese Seite.',
   },
 
   security: {

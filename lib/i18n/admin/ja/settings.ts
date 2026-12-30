@@ -424,6 +424,9 @@ export const settings = {
     text: 'テキスト',
     button: 'ボタン',
     textsHint: '空欄の場合は、欄内に表示されているテキストが使われます。',
+    skipHome: 'トップページを省略',
+    skipHomeDesc:
+      'パスワード入力後、メニューの最初のページへ直接移動します。他のページへのリンクは、そのページが開きます。',
   },
 
   security: {

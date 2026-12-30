@@ -459,6 +459,9 @@ export const settings: AdminDictionary['settings'] = {
     text: 'Testo',
     button: 'Pulsante',
     textsHint: 'Un campo vuoto usa il testo che vi è mostrato.',
+    skipHome: 'Salta la home',
+    skipHomeDesc:
+      'Dopo la password, vai direttamente alla prima pagina del menu. Un link a un’altra pagina apre comunque quella pagina.',
   },
 
   security: {

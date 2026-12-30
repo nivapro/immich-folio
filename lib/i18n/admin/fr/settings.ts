@@ -452,6 +452,9 @@ export const settings: AdminDictionary['settings'] = {
     text: 'Texte',
     button: 'Bouton',
     textsHint: 'Un champ vide utilise le texte qui y est affiché.',
+    skipHome: 'Passer la page d’accueil',
+    skipHomeDesc:
+      'Après le mot de passe, aller directement à la première page du menu. Un lien vers une autre page ouvre toujours cette page.',
   },
 
   security: {

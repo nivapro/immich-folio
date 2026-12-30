@@ -56,6 +56,40 @@ describe('PasswordGate refusals', () => {
   });
 });
 
+describe('PasswordGate after the right password', () => {
+  async function unlock(pathname: string, body: object) {
+    const location = { pathname, reload: vi.fn(), replace: vi.fn() };
+    vi.stubGlobal('location', location);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(body)),
+    );
+    render(<PasswordGate slug="__site__" title="Folio" type="site" />);
+    const input = screen.getByLabelText('Enter password') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'right-password' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() =>
+      expect(location.reload.mock.calls.length + location.replace.mock.calls.length).toBe(1),
+    );
+    return location;
+  }
+
+  it('goes on from the home page to the page it is told', async () => {
+    const location = await unlock('/', { success: true, next: '/first' });
+    expect(location.replace).toHaveBeenCalledWith('/first');
+  });
+
+  it('stays on the home page when no page is named', async () => {
+    const location = await unlock('/', { success: true });
+    expect(location.reload).toHaveBeenCalled();
+  });
+
+  it('opens the page the visitor asked for, not the first one', async () => {
+    const location = await unlock('/second', { success: true, next: '/first' });
+    expect(location.reload).toHaveBeenCalled();
+  });
+});
+
 describe('PasswordGate subtitle', () => {
   it('calls a journal entry a journal entry, not a gallery', () => {
     render(<PasswordGate slug="tagebuch" title="Journal" type="journal" />);

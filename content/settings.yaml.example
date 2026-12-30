@@ -47,6 +47,7 @@ lang: "en"
 #   title: "Family album"
 #   text: "Enter the password from your invitation."
 #   button: "Show the photos"
+#   skipHome: true       # after the password, go to the first menu page
 
 # What a first-time visitor sees: dark (default), light, or auto to follow
 # their operating system. Their own choice from the header toggle overrides it.

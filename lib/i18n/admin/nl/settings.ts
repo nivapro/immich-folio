@@ -446,6 +446,9 @@ export const settings: AdminDictionary['settings'] = {
     text: 'Tekst',
     button: 'Knop',
     textsHint: 'Een leeg veld gebruikt de tekst die erin staat.',
+    skipHome: 'Startpagina overslaan',
+    skipHomeDesc:
+      'Ga na het wachtwoord direct naar de eerste pagina in het menu. Een link naar een andere pagina opent nog steeds die pagina.',
   },
 
   security: {

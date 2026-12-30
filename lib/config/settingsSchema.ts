@@ -150,6 +150,7 @@ export const settingsSchema = z.looseObject({
       layout: str,
       image: str,
       photo: str,
+      skipHome: bool,
       kicker: str,
       title: str,
       text: str,

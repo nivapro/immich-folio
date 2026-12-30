@@ -450,6 +450,9 @@ export const settings = {
     text: 'Text',
     button: 'Button',
     textsHint: 'Leave a field empty to use the text shown in it.',
+    skipHome: 'Skip the home page',
+    skipHomeDesc:
+      'After the password, go straight to the first page in the menu. A link to another page still opens that page.',
   },
 
   security: {

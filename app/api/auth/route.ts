@@ -11,6 +11,8 @@ import { authenticate, isHttpsRequest, siteLockResponse, type ProtectedType } fr
 import { checkRateLimit, getClientIp, retryAfterSeconds } from '@/lib/rate-limit';
 import { readJsonBodyCapped } from '@/lib/requestBody';
 import { checkWriteOrigin } from '@/lib/originCheck';
+import { getConfig } from '@/lib/config';
+import { loadSiteNav } from '@/lib/siteNav.server';
 
 /** Tight limit for auth attempts — 10 per minute per IP. */
 const AUTH_RPM = 10;
@@ -20,6 +22,21 @@ const AUTH_GLOBAL_RPM = 60;
 
 /** Auth payloads hold only slug, password and type. */
 const MAX_AUTH_BODY_BYTES = 4 * 1024;
+
+/**
+ * Where a visitor who just unlocked the home page goes on to, or undefined to
+ * stay there. Part of this answer rather than of the password page, which must
+ * not name a page behind the password.
+ */
+async function pageAfterUnlock(): Promise<string | undefined> {
+  try {
+    if (!getConfig().gate.skipHome) return undefined;
+    return (await loadSiteNav())[0]?.href;
+  } catch {
+    // The password was right either way: stay on the home page.
+    return undefined;
+  }
+}
 
 export async function POST(request: NextRequest) {
   const csrfDenied = checkWriteOrigin(request);
@@ -97,7 +114,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid password' }, { status: 401 });
     }
 
-    return NextResponse.json({ success: true }, { headers: { 'Set-Cookie': setCookie } });
+    const next = type === 'site' ? await pageAfterUnlock() : undefined;
+    return NextResponse.json(
+      { success: true, ...(next ? { next } : {}) },
+      { headers: { 'Set-Cookie': setCookie } },
+    );
   } catch {
     return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
   }

@@ -391,6 +391,8 @@ export const settings = {
     text: '说明文字',
     button: '按钮',
     textsHint: '留空则使用框内显示的文字。',
+    skipHome: '跳过首页',
+    skipHomeDesc: '输入密码后直接进入菜单中的第一个页面。指向其他页面的链接仍会打开相应页面。',
   },
 
   security: {

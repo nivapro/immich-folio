@@ -74,7 +74,17 @@ export default function PasswordGate({
       });
 
       if (res.ok) {
-        window.location.reload();
+        // Only from the home page: any other address is where the visitor was
+        // going. replace() keeps the password page out of the history.
+        const next =
+          window.location.pathname === '/'
+            ? await res.json().then(
+                (body) => body.next,
+                () => undefined,
+              )
+            : undefined;
+        if (next) window.location.replace(next);
+        else window.location.reload();
       } else if (res.status === 401) {
         shouldRefocusRef.current = true;
         setError(t.password.incorrect);

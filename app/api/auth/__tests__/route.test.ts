@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 /**
@@ -15,7 +15,8 @@ const config = {
     { slug: 'public', name: 'Public', albumIds: [] },
   ],
   albumSettings: {},
-  sitePassword: undefined,
+  sitePassword: undefined as string | undefined,
+  gate: {} as { skipHome?: boolean },
 };
 
 vi.mock('@/lib/config', () => ({
@@ -23,10 +24,17 @@ vi.mock('@/lib/config', () => ({
   getConfigOrNull: () => config,
 }));
 
+const loadSiteNav = vi.fn(async () => [{ href: '/first' }, { href: '/second' }]);
+vi.mock('@/lib/siteNav.server', () => ({ loadSiteNav: () => loadSiteNav() }));
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: () => ({ success: true }),
+  getClientIp: () => '',
+  retryAfterSeconds: () => 1,
+}));
+
 const { POST } = await import('../route');
 
 async function attempt(slug: string, password: string, type = 'subpage') {
-  // Eight attempts in all, inside the route's limit of ten per minute.
   const res = await POST(
     new NextRequest('http://localhost/api/auth', {
       method: 'POST',
@@ -57,5 +65,38 @@ describe('POST /api/auth', () => {
     ]) {
       expect(await attempt(slug, 'nope', type)).toEqual(wrong);
     }
+  });
+});
+
+describe('POST /api/auth with gate.skipHome', () => {
+  beforeEach(() => {
+    config.sitePassword = 'open-sesame';
+    config.gate = { skipHome: true };
+  });
+  afterEach(() => {
+    config.sitePassword = undefined;
+    config.gate = {};
+  });
+
+  it('names the first menu page, but only to the right password', async () => {
+    const right = await attempt('__site__', 'open-sesame', 'site');
+    expect(right).toEqual({ status: 200, body: { success: true, next: '/first' } });
+
+    const wrong = await attempt('__site__', 'nope', 'site');
+    expect(wrong.status).toBe(401);
+    expect(wrong.body).not.toHaveProperty('next');
+  });
+
+  it('names no page when the setting is off', async () => {
+    config.gate = {};
+    const res = await attempt('__site__', 'open-sesame', 'site');
+    expect(res.body).toEqual({ success: true });
+  });
+
+  it('still unlocks when the menu is empty or cannot be loaded', async () => {
+    loadSiteNav.mockResolvedValueOnce([]);
+    expect((await attempt('__site__', 'open-sesame', 'site')).body).toEqual({ success: true });
+    loadSiteNav.mockRejectedValueOnce(new Error('Immich is down'));
+    expect((await attempt('__site__', 'open-sesame', 'site')).body).toEqual({ success: true });
   });
 });

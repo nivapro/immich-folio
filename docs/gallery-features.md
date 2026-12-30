@@ -65,11 +65,17 @@ gate:
   title: 'Family album' # default: the site title
   text: 'Enter the password from your invitation.'
   button: 'Show the photos'
+  skipHome: true # default: false
 ```
 
 With `layout: home` the page follows `theme.heroStyle`, so it changes along with
 the home page. The form stands where the home page has its links. The minimal and
 typographic styles have no picture, and then no photo is opened either.
+
+With `skipHome` the right password leads straight to the first page in the menu
+instead of the home page. It only applies to visitors who opened the home page:
+a link to another page still opens that page, and the home page itself stays
+where it is.
 
 A text left out keeps the built-in one in the site's language. The picture is
 `stock` by default because the other two make those photos, and only those,

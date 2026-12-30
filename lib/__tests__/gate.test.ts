@@ -44,6 +44,11 @@ describe('resolveGate', () => {
     });
   });
 
+  it('skips the home page only when told to', () => {
+    expect(resolveGate({ skipHome: true }).skipHome).toBe(true);
+    expect(resolveGate({ skipHome: false }).skipHome).toBeUndefined();
+  });
+
   it('ignores texts that can no longer be set', () => {
     const old = { button: 'Visa', passwordLabel: 'Lösenord', error: 'Fel' };
     expect(resolveGate(old)).toEqual({ layout: 'card', image: 'stock', button: 'Visa' });

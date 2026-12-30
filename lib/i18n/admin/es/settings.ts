@@ -476,6 +476,9 @@ export const settings: AdminDictionary['settings'] = {
     text: 'Texto',
     button: 'Botón',
     textsHint: 'Un campo vacío usa el texto que se muestra en él.',
+    skipHome: 'Omitir la página de inicio',
+    skipHomeDesc:
+      'Tras la contraseña, ir directamente a la primera página del menú. Un enlace a otra página sigue abriendo esa página.',
   },
 
   security: {

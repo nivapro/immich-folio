@@ -683,12 +683,15 @@ export interface GateYaml extends GateTexts {
   image?: string;
   /** Immich asset ID, used with `image: photo`. */
   photo?: string;
+  /** Go from the password to the first menu page instead of the home page. */
+  skipHome?: boolean;
 }
 
 export interface GateConfig extends GateTexts {
   layout: (typeof GATE_LAYOUTS)[number];
   image: (typeof GATE_IMAGES)[number];
   photo?: string;
+  skipHome?: boolean;
 }
 
 export function resolveGate(raw?: GateYaml | null): GateConfig {
@@ -702,6 +705,7 @@ export function resolveGate(raw?: GateYaml | null): GateConfig {
     const value = String(raw?.[key] ?? '').trim();
     if (value) gate[key] = value;
   }
+  if (raw?.skipHome === true) gate.skipHome = true;
   return gate;
 }
 

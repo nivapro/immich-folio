@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import * as Icons from '../Icons';
 import AssetPicker from '../AssetPicker';
+import ToggleCard from '../fields/ToggleCard';
 import { GATE_IMAGES, GATE_LAYOUTS, resolveGate } from '@/lib/config/schema';
 import { getDictionary, resolveLocale } from '@/lib/i18n';
 import { effectiveTheme, SplitSection } from './fields';
@@ -19,7 +20,7 @@ export default function GateSection({
   const t = dict.settings.gate;
   const [showPicker, setShowPicker] = useState(false);
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
-  const { layout, image, photo } = resolveGate(settings.gate);
+  const { layout, image, photo, skipHome = false } = resolveGate(settings.gate);
 
   // Two home page styles are text only, and the password page follows them.
   const { heroStyle } = effectiveTheme(settings.theme);
@@ -41,7 +42,7 @@ export default function GateSection({
       num={dict.settings.editor.v3.num.gate}
       title={t.title}
       description={t.sub}
-      keywords={`${t.layout} ${t.image} ${texts.map((field) => field.label).join(' ')}`}
+      keywords={`${t.layout} ${t.image} ${t.skipHome} ${texts.map((field) => field.label).join(' ')}`}
     >
       <div className="v3-fields-2col">
         <div className="admin-field">
@@ -131,6 +132,14 @@ export default function GateSection({
         ))}
       </div>
       <p className="admin-field-hint">{t.textsHint}</p>
+
+      <ToggleCard
+        icon={<Icons.IconHome size={16} />}
+        title={t.skipHome}
+        description={t.skipHomeDesc}
+        checked={skipHome}
+        onToggle={() => update('gate.skipHome', !skipHome)}
+      />
     </SplitSection>
   );
 }

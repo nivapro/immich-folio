@@ -389,9 +389,7 @@ export const settings = {
     kicker: '标题上方的小字',
     heading: '标题',
     text: '说明文字',
-    passwordLabel: '密码输入框',
     button: '按钮',
-    error: '密码错误时',
     textsHint: '留空则使用框内显示的文字。',
   },
 

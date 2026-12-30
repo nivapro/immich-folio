@@ -38,7 +38,7 @@ export default async function GatePage() {
   const config = getConfig();
   const t = getServerDictionary();
   // The Immich asset ID stays on the server: these props reach the browser.
-  const { layout, title, kicker, text, passwordLabel, button, error } = config.gate;
+  const { layout, title, kicker, text, button } = config.gate;
   // Only the pages that exist: a link to a switched-off one would be a 404.
   const legalLinks = [
     ...(config.legal.enabled ? [{ href: '/impressum', label: t.legal.navLabel }] : []),
@@ -53,7 +53,7 @@ export default async function GatePage() {
       legalLinks={legalLinks}
       images={await loadGateImages(config)}
       homeStyle={layout === 'home' ? config.theme.heroStyle : undefined}
-      texts={{ kicker, text, passwordLabel, button, error }}
+      texts={{ kicker: kicker ?? config.siteSubtitle, text, button }}
     />
   );
 }

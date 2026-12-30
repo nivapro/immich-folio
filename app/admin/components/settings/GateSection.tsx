@@ -30,12 +30,10 @@ export default function GateSection({
   // is what an empty field gives the visitor.
   const visitor = getDictionary(resolveLocale(settings.lang)).password;
   const texts = [
-    { key: 'kicker', label: t.kicker, placeholder: '' },
+    { key: 'kicker', label: t.kicker, placeholder: settings.subtitle ?? '' },
     { key: 'title', label: t.heading, placeholder: settings.title ?? '' },
     { key: 'text', label: t.text, placeholder: visitor.siteSubtitle },
-    { key: 'passwordLabel', label: t.passwordLabel, placeholder: visitor.placeholder },
     { key: 'button', label: t.button, placeholder: visitor.submit },
-    { key: 'error', label: t.error, placeholder: visitor.incorrect },
   ] as const;
 
   return (

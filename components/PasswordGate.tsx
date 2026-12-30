@@ -28,7 +28,7 @@ interface PasswordGateProps {
   /** The home page's hero style, for a page in the same shape; unset is the card. */
   homeStyle?: ThemeConfig['heroStyle'];
   /** The site's own wording; anything unset keeps the built-in text. */
-  texts?: Pick<GateConfig, 'kicker' | 'text' | 'passwordLabel' | 'button' | 'error'>;
+  texts?: Pick<GateConfig, 'kicker' | 'text' | 'button'>;
 }
 
 /** Whole seconds from a `Retry-After` header, or null when there is none. */
@@ -47,7 +47,6 @@ export default function PasswordGate({
   texts = {},
 }: PasswordGateProps) {
   const t = useDictionary();
-  const passwordLabel = texts.passwordLabel ?? t.password.placeholder;
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -78,7 +77,7 @@ export default function PasswordGate({
         window.location.reload();
       } else if (res.status === 401) {
         shouldRefocusRef.current = true;
-        setError(texts.error ?? t.password.incorrect);
+        setError(t.password.incorrect);
         setPassword('');
       } else if (res.status === 429) {
         // The limit says nothing about the password, which may well be right:
@@ -115,8 +114,8 @@ export default function PasswordGate({
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={passwordLabel}
-            aria-label={passwordLabel}
+            placeholder={t.password.placeholder}
+            aria-label={t.password.placeholder}
             className={styles.input}
             autoFocus
             required

@@ -61,12 +61,10 @@ gate:
   layout: home # card (default) | home: same shape as the home page
   image: hero # stock (default) | hero: the home page photos | photo: one photo
   photo: '…' # Immich asset ID, only with image: photo
-  kicker: 'Photos from our travels' # small line above the heading
+  kicker: 'Photos from our travels' # default: the site subtitle
   title: 'Family album' # default: the site title
   text: 'Enter the password from your invitation.'
-  passwordLabel: 'Password'
   button: 'Show the photos'
-  error: 'That password is not right.'
 ```
 
 With `layout: home` the page follows `theme.heroStyle`, so it changes along with

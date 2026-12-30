@@ -422,9 +422,7 @@ export const settings = {
     kicker: '見出しの上の行',
     heading: '見出し',
     text: 'テキスト',
-    passwordLabel: 'パスワード欄',
     button: 'ボタン',
-    error: 'パスワードが違う場合',
     textsHint: '空欄の場合は、欄内に表示されているテキストが使われます。',
   },
 

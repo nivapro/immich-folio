@@ -14,31 +14,42 @@
 
 'use client';
 
-import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { usePathname } from 'next/navigation';
 import type { PhotoItem } from '@/app/[...path]/PhotoGrid';
 import { useExif } from '@/hooks/useExif';
+import { useFullscreen } from '@/hooks/useFullscreen';
+import { useIdleChrome } from '@/hooks/useIdleChrome';
+import { useLightboxFocus } from '@/hooks/useLightboxFocus';
+import { usePreloadNeighbors } from '@/hooks/usePreloadNeighbors';
+import { useScrollLock } from '@/hooks/useScrollLock';
+import { useSlideshow } from '@/hooks/useSlideshow';
 import { useSwipe } from '@/hooks/useSwipe';
-import { useWakeLock } from '@/hooks/useWakeLock';
 import { useZoom } from '@/hooks/useZoom';
 import { zoomFitsDevice } from '@/lib/zoom';
+import { buildKioskCleanAlbumUrl, formatPlacardMeta, type KioskConfig } from '@/lib/kiosk';
+import { encodeQrMatrix, qrSvgPath } from '@/lib/qr';
 import styles from './Lightbox.module.css';
 import { useProofing } from './useProofing';
-import { IconHeart, IconShare } from './Icons';
+import {
+  IconBook,
+  IconHeart,
+  IconMessageSquare,
+  IconPencil,
+  IconShare,
+  IconTrash,
+  IconUpload,
+} from './Icons';
 import { useDictionary } from './I18nProvider';
 // From lib/config/schema directly: lib/config/index.ts pulls in `fs`, which a
 // client component cannot import.
 import { resolveWatermarkOpacity } from '@/lib/config/schema';
 import { APERTURE_SIGN, formatCamera, formatLens } from '@/lib/exif';
+import { fetchDownloadFile, shareFilesToPhotos, supportsNativeFileShare } from '@/lib/savePhotos';
 import { buildPhotoPermalink } from '@/lib/photoHash';
-import { trapTabKey } from '@/lib/focusTrap';
 import { canonicalImageUrl } from '@/lib/imageSize';
-import {
-  LIVING_ROOM_SPEEDS,
-  nextSlideshowSpeed,
-  pickRandomNextIndex,
-  type SlideshowSpeed,
-} from '@/lib/slideshow';
+import { LIVING_ROOM_SPEEDS } from '@/lib/slideshow';
 import {
   LIGHTBOX_SHORTCUTS,
   lightboxActionFor,
@@ -60,21 +71,52 @@ interface LightboxProps {
   onPrev: () => void;
   onJumpTo?: (index: number) => void;
   initialSlideshow?: boolean;
+  initialKiosk?: KioskConfig;
   albumName?: string;
+  /** Optional public base URL (Settings → SEO / `SITE_URL`) for kiosk QR codes. */
+  siteUrl?: string | null;
   watermark?: LightboxWatermark;
   /**
    * Show the EXIF ("Info") toggle. Off for editorial contexts such as journal
    * entries, where a technical data panel interrupts the story.
    */
   showExifToggle?: boolean;
+  /**
+   * Called when the visitor saved/downloaded the current asset (Web Share
+   * success or native download link). Collect sessions use it for the
+   * device-local "already saved" marker.
+   */
+  onAssetSaved?: (assetId: string) => void;
 }
 
 const COARSE_POINTER = '(pointer: coarse)';
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+const CROSSFADE_MS = 900;
+const KEN_BURNS_VARIANTS = [
+  { x: '-1.2%', y: '-0.8%' },
+  { x: '1.2%', y: '-0.8%' },
+  { x: '-1%', y: '1%' },
+  { x: '1%', y: '0.8%' },
+] as const;
 
 function subscribeCoarsePointer(onChange: () => void): () => void {
   const query = window.matchMedia?.(COARSE_POINTER);
   query?.addEventListener?.('change', onChange);
   return () => query?.removeEventListener?.('change', onChange);
+}
+
+function subscribeReducedMotion(onChange: () => void): () => void {
+  const query = window.matchMedia?.(REDUCED_MOTION);
+  query?.addEventListener?.('change', onChange);
+  return () => query?.removeEventListener?.('change', onChange);
+}
+
+function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    () => !!window.matchMedia?.(REDUCED_MOTION)?.matches,
+    () => false,
+  );
 }
 
 const subscribeNothing = () => () => {};
@@ -91,20 +133,6 @@ function useIsClient(): boolean {
   );
 }
 
-/**
- * Whether this browser can put an element in fullscreen. `fullscreenEnabled`
- * is the honest gate: iPhone Safari implements the API on `<video>` only, so
- * the key and its shortcut row are simply absent there rather than failing
- * silently.
- */
-function useCanFullscreen(): boolean {
-  return useSyncExternalStore(
-    subscribeNothing,
-    () => !!document.fullscreenEnabled,
-    () => false,
-  );
-}
-
 /** A touch device, where very large images are not offered for zoom. */
 function useCanShare(): boolean {
   return useSyncExternalStore(
@@ -112,6 +140,10 @@ function useCanShare(): boolean {
     () => typeof navigator !== 'undefined' && typeof navigator.share === 'function',
     () => false,
   );
+}
+
+function useSupportsFileShare(): boolean {
+  return useSyncExternalStore(subscribeNothing, supportsNativeFileShare, () => false);
 }
 
 function useCoarsePointer(): boolean {
@@ -130,22 +162,42 @@ export function Lightbox({
   onPrev,
   onJumpTo,
   initialSlideshow = false,
+  initialKiosk,
   albumName,
+  siteUrl,
   watermark,
   showExifToggle = true,
+  onAssetSaved,
 }: LightboxProps) {
   const t = useDictionary();
+  const routePathname = usePathname();
   const [showExif, setShowExif] = useState(false);
+  const [showComments, setShowComments] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const canFullscreen = useCanFullscreen();
+  const [kioskMode] = useState(() => Boolean(initialKiosk?.enabled));
+  const [showPlacard, setShowPlacard] = useState(() =>
+    Boolean(initialKiosk?.enabled && initialKiosk.placard),
+  );
+  const [showQrOverlay, setShowQrOverlay] = useState(() => Boolean(initialKiosk?.qr));
+  const [kenBurns, setKenBurns] = useState(() => Boolean(initialKiosk?.kenBurns));
+  const [openSlideshowMenu, setOpenSlideshowMenu] = useState<'speed' | 'options' | null>(null);
   const canShare = useCanShare();
+  const reducedMotion = usePrefersReducedMotion();
+  const supportsFileShare = useSupportsFileShare();
+  const [savingSingle, setSavingSingle] = useState(false);
+  const [readySingle, setReadySingle] = useState<{ id: string; file: File } | null>(null);
   const { exifData, exifLoading, fetchExif, clearExif } = useExif();
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [loadedRatios, setLoadedRatios] = useState<Record<string, number>>({});
+  const [outgoingAsset, setOutgoingAsset] = useState<{
+    asset: PhotoItem;
+    index: number;
+    retryCount: number;
+  } | null>(null);
   const [mediaError, setMediaError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
-  const [speedToast, setSpeedToast] = useState<string | null>(null);
-  const speedToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
    * 'manual' is the honest outcome when the clipboard is unavailable — which is
    * not a rarity here: `navigator.clipboard` is undefined outside a secure
@@ -154,17 +206,9 @@ export function Lightbox({
    * rather than the button appearing to do nothing.
    */
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
-  /**
-   * Slideshow interval in seconds, or null for off. Controlled both via the
-   * living-room Play/Pause + speed controls and the `s` keyboard shortcut.
-   */
-  const [slideshowSeconds, setSlideshowSeconds] = useState<SlideshowSpeed>(() =>
-    initialSlideshow && assets.length > 1 ? 5 : null,
-  );
-  const [slideshowShuffle, setSlideshowShuffle] = useState(false);
-  const [chromeHidden, setChromeHidden] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const commentInputRef = useRef<HTMLTextAreaElement>(null);
   // State, not a ref: useZoom attaches its listeners when this element
   // appears, which is after the portal mounts.
   const [imageContainer, setImageContainer] = useState<HTMLDivElement | null>(null);
@@ -172,6 +216,48 @@ export function Lightbox({
 
   const current = assets[currentIndex];
   const coarsePointer = useCoarsePointer();
+  const canSaveToPhotos = supportsFileShare && coarsePointer;
+  const activeReadySingle = readySingle && readySingle.id === current.id ? readySingle.file : null;
+  const handleDownloadClick = useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (!current?.downloadUrl) return;
+      const savedId = current.id;
+      if (!canSaveToPhotos) {
+        onAssetSaved?.(savedId);
+        return;
+      }
+      e.preventDefault();
+      if (activeReadySingle) {
+        setReadySingle(null);
+        void shareFilesToPhotos([activeReadySingle]).then((result) => {
+          if (result === 'unsupported') window.location.href = current.downloadUrl!;
+          else if (result === 'shared') onAssetSaved?.(savedId);
+        });
+        return;
+      }
+      if (savingSingle) return;
+      setSavingSingle(true);
+      const fallbackName = `photo-${currentIndex + 1}.${current.type === 'video' ? 'mp4' : 'jpg'}`;
+      void fetchDownloadFile(current.downloadUrl, fallbackName)
+        .then(async (file) => {
+          const result = await shareFilesToPhotos([file]);
+          if (result === 'gesture-required') {
+            setReadySingle({ id: current.id, file });
+          } else if (result === 'unsupported') {
+            window.location.href = current.downloadUrl!;
+          } else if (result === 'shared') {
+            onAssetSaved?.(savedId);
+          }
+        })
+        .catch(() => {
+          window.location.href = current.downloadUrl!;
+        })
+        .finally(() => {
+          setSavingSingle(false);
+        });
+    },
+    [canSaveToPhotos, current, currentIndex, activeReadySingle, savingSingle, onAssetSaved],
+  );
   const zoomable =
     current.type === 'image' &&
     !!current.zoomUrl &&
@@ -186,10 +272,45 @@ export function Lightbox({
   /** The zoom control and keys are offered for this photo. */
   const canZoom = zoomable && zoom.enabled;
   const proofing = useProofing();
+  const proofSession = proofing?.session;
+  const isProofCuration = Boolean(proofSession && proofSession.mode !== 'collect');
   const isFav = proofing && current ? proofing.isFavorite(current.id) : false;
-  const isProofLocked = Boolean(proofing?.session?.submitted);
+  const isProofLocked = Boolean(proofSession?.submitted);
+  const hasMyBookVote = proofSession && current ? proofSession.hasBookVote(current.id) : false;
+  const currentVotes = proofSession && current ? (proofSession.bookVotes[current.id] ?? []) : [];
+  const isAgreedPhoto = proofSession && current ? proofSession.isAgreed(current.id) : false;
+  const isNeedsEdit = proofSession && current ? proofSession.isNeedsEdit(current.id) : false;
+  const assetComments = proofSession && current ? proofSession.getComments(current.id) : [];
   // Mount guard — createPortal needs document.body (client-only)
   const mounted = useIsClient();
+
+  const {
+    seconds: slideshowSeconds,
+    shuffle: slideshowShuffle,
+    upcomingIndex,
+    speedToast,
+    setSeconds: setSlideshowSeconds,
+    setShuffle: setSlideshowShuffle,
+    cycleSpeed: cycleSlideshow,
+    toggle: toggleSlideshow,
+    stop: stopSlideshow,
+    advance: advanceSlide,
+  } = useSlideshow({
+    assetCount: assets.length,
+    currentIndex,
+    isVideo: current.type === 'video',
+    paused: zoom.zoomed,
+    initialActive: initialSlideshow || Boolean(initialKiosk?.enabled),
+    initialSpeed: initialKiosk?.enabled ? initialKiosk.interval : undefined,
+    initialShuffle: initialKiosk?.shuffle ?? false,
+    onNext,
+    onJumpTo,
+    formatStopped: t.lightbox.slideshowStopped,
+    formatSpeed: t.lightbox.slideshowSpeed,
+  });
+
+  const isCrossfadeStage =
+    slideshowSeconds !== null && !zoom.zoomed && !zoom.requested && current.type === 'image';
 
   /*
    * What belongs to the photo on screen starts over when another one is
@@ -199,61 +320,36 @@ export function Lightbox({
    */
   const [shownIndex, setShownIndex] = useState(currentIndex);
   if (shownIndex !== currentIndex) {
+    const previous = assets[shownIndex];
+    const shouldCrossfade = isCrossfadeStage && !reducedMotion && previous?.type === 'image';
     setShownIndex(currentIndex);
+    setOutgoingAsset(
+      shouldCrossfade && previous ? { asset: previous, index: shownIndex, retryCount } : null,
+    );
     setImageLoaded(false);
     setMediaError(false);
     setRetryCount(0);
     setCopyState('idle');
+    setCommentText('');
   }
 
-  /*
-   * Focus stays inside the dialog while it is open, and goes back to the grid
-   * when it closes (#696) — to the tile of the photo that was on screen last,
-   * not necessarily the one that opened the viewer, so a keyboard visitor who
-   * browsed ahead continues from where they are. Tiles mark themselves with
-   * `data-lightbox-index` inside a `data-lightbox-group`; without them the
-   * opener gets focus back.
-   *
-   * The opener must be captured before anything inside the lightbox takes
-   * focus (the close button auto-focuses in an effect). Capturing during the
-   * initial render pass guarantees we see what was active before mount (#900).
-   */
-  const [opener] = useState<HTMLElement | null>(() =>
-    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null,
-  );
-
-  const indexRef = useRef(currentIndex);
-  useEffect(() => {
-    indexRef.current = currentIndex;
-  }, [currentIndex]);
+  const activeOutgoing = isCrossfadeStage && !reducedMotion ? outgoingAsset : null;
 
   useEffect(() => {
-    const onTab = (e: KeyboardEvent) => {
-      if (overlayRef.current) trapTabKey(overlayRef.current, e);
-    };
-    document.addEventListener('keydown', onTab);
-    return () => {
-      document.removeEventListener('keydown', onTab);
-      const group = opener?.closest('[data-lightbox-group]');
-      const tile = group?.querySelector<HTMLElement>(`[data-lightbox-index="${indexRef.current}"]`);
-      const target = tile ?? opener;
-      if (target?.isConnected) target.focus();
-    };
-  }, [opener]);
+    if (!activeOutgoing || !imageLoaded) return;
+    const timer = setTimeout(() => setOutgoingAsset(null), CROSSFADE_MS + 50);
+    return () => clearTimeout(timer);
+  }, [activeOutgoing, imageLoaded]);
 
-  // Auto-focus the close button when the modal mounts
-  useEffect(() => {
-    if (mounted) {
-      closeBtnRef.current?.focus();
-    }
-  }, [mounted]);
+  useLightboxFocus({ overlayRef, closeBtnRef, currentIndex, mounted });
+  useScrollLock(true);
+  const { canFullscreen, isFullscreen, toggleFullscreen } = useFullscreen(overlayRef, mounted);
+  usePreloadNeighbors(assets, currentIndex, upcomingIndex);
 
-  // Reset EXIF data when switching images; refetch if panel is open
+  // Reset EXIF data when switching images; refetch if the info panel or placard is open
   useEffect(() => {
     clearExif();
-    if (showExif && current) {
+    if ((showExif || (showPlacard && slideshowSeconds !== null)) && current && showExifToggle) {
       fetchExif(current.exifUrl);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -263,10 +359,44 @@ export function Lightbox({
   const handleExifToggle = useCallback(() => {
     const next = !showExif;
     setShowExif(next);
-    if (next && current) {
-      fetchExif(current.exifUrl);
+    if (next) {
+      setShowComments(false);
+      if (current) fetchExif(current.exifUrl);
     }
   }, [showExif, current, fetchExif]);
+
+  const handlePlacardToggle = useCallback(() => {
+    const next = !showPlacard;
+    setShowPlacard(next);
+    if (next && !exifData && current && showExifToggle) {
+      fetchExif(current.exifUrl);
+    }
+  }, [showPlacard, exifData, current, showExifToggle, fetchExif]);
+
+  const handleCommentsToggle = useCallback(() => {
+    setShowComments((prev) => {
+      const next = !prev;
+      if (next) {
+        setShowExif(false);
+        requestAnimationFrame(() => commentInputRef.current?.focus());
+      }
+      return next;
+    });
+  }, []);
+
+  const handleAddComment = useCallback(
+    async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      if (!proofSession || !current || commentBusy || proofSession.submitted) return;
+      const trimmed = commentText.trim();
+      if (!trimmed) return;
+      setCommentBusy(true);
+      const ok = await proofSession.addComment(current.id, trimmed);
+      setCommentBusy(false);
+      if (ok) setCommentText('');
+    },
+    [proofSession, current, commentBusy, commentText],
+  );
 
   const toggleShortcuts = useCallback(() => {
     setShowShortcuts((open) => !open);
@@ -319,82 +449,21 @@ export function Lightbox({
     }
   }, [permalink, albumName, handleCopyLink]);
 
-  /** Keep the screen awake on tablets/TVs while the slideshow is running. */
-  useWakeLock(slideshowSeconds !== null);
-
-  /**
-   * Auto-advance, so a gallery can run unattended at an exhibition, a fair
-   * booth or on a second screen (#473), or in living-room shuffle mode.
-   */
-  useEffect(
-    () => () => {
-      if (speedToastTimerRef.current !== null) clearTimeout(speedToastTimerRef.current);
-    },
-    [],
+  const activeSlideshowMenu = slideshowSeconds !== null ? openSlideshowMenu : null;
+  const hasSlideshowOptions = Boolean(
+    slideshowShuffle || kenBurns || showPlacard || (!proofSession && showQrOverlay),
   );
 
-  const cycleSlideshow = useCallback(() => {
-    const next = nextSlideshowSpeed(slideshowSeconds);
-    setSlideshowSeconds(next);
-    setSpeedToast(next === null ? t.lightbox.slideshowStopped : t.lightbox.slideshowSpeed(next));
-    if (speedToastTimerRef.current !== null) clearTimeout(speedToastTimerRef.current);
-    speedToastTimerRef.current = setTimeout(() => setSpeedToast(null), 1800);
-  }, [slideshowSeconds, t.lightbox]);
-
-  const toggleSlideshow = useCallback(() => {
-    setSlideshowSeconds((speed) => (speed === null ? 5 : null));
-  }, []);
-
-  // Paused, not stopped, while zoomed or while a video plays to completion.
-  const advanceSlide = useCallback(() => {
-    if (slideshowShuffle && assets.length > 1 && onJumpTo) {
-      onJumpTo(pickRandomNextIndex(currentIndex, assets.length));
-      return;
-    }
-    onNext();
-  }, [slideshowShuffle, assets.length, onJumpTo, currentIndex, onNext]);
-
-  useEffect(() => {
-    if (slideshowSeconds === null || zoom.zoomed || current.type === 'video') return;
-    const timer = setInterval(advanceSlide, slideshowSeconds * 1000);
-    return () => clearInterval(timer);
-  }, [slideshowSeconds, advanceSlide, zoom.zoomed, current.type]);
-
   // Auto-hide chrome & cursor after 3s of inactivity during a running slideshow.
-  useEffect(() => {
-    const canHide =
-      slideshowSeconds !== null &&
+  const chromeHidden = useIdleChrome(
+    slideshowSeconds !== null &&
+      activeSlideshowMenu === null &&
       !showExif &&
+      !showComments &&
       !showShortcuts &&
       copyState === 'idle' &&
-      !zoom.zoomed;
-    if (!canHide) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setChromeHidden(false);
-      return;
-    }
-
-    let idleTimer: number;
-    const resetIdle = () => {
-      setChromeHidden(false);
-      window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(() => setChromeHidden(true), 3000);
-    };
-
-    idleTimer = window.setTimeout(() => setChromeHidden(true), 3000);
-    window.addEventListener('pointermove', resetIdle);
-    window.addEventListener('pointerdown', resetIdle);
-    window.addEventListener('keydown', resetIdle);
-    window.addEventListener('touchstart', resetIdle, { passive: true });
-
-    return () => {
-      window.clearTimeout(idleTimer);
-      window.removeEventListener('pointermove', resetIdle);
-      window.removeEventListener('pointerdown', resetIdle);
-      window.removeEventListener('keydown', resetIdle);
-      window.removeEventListener('touchstart', resetIdle);
-    };
-  }, [slideshowSeconds, showExif, showShortcuts, copyState, zoom.zoomed]);
+      !zoom.zoomed,
+  );
 
   /*
    * Any deliberate move through the album stops the slideshow. Someone
@@ -406,15 +475,15 @@ export function Lightbox({
    */
   const manualNext = useCallback(() => {
     if (assets.length <= 1) return;
-    setSlideshowSeconds(null);
+    stopSlideshow();
     onNext();
-  }, [assets.length, onNext]);
+  }, [assets.length, stopSlideshow, onNext]);
 
   const manualPrev = useCallback(() => {
     if (assets.length <= 1) return;
-    setSlideshowSeconds(null);
+    stopSlideshow();
     onPrev();
-  }, [assets.length, onPrev]);
+  }, [assets.length, stopSlideshow, onPrev]);
 
   useEffect(() => {
     if (copyState !== 'copied') return;
@@ -422,69 +491,28 @@ export function Lightbox({
     return () => clearTimeout(timer);
   }, [copyState]);
 
-  /*
-   * Real fullscreen. The overlay already covers the viewport, but the browser's
-   * own chrome sits above it — tab strip, URL bar, bookmarks — which is exactly
-   * the frame a photograph should not be shown in. Whether it is offered at
-   * all is useCanFullscreen().
-   */
-
-  const toggleFullscreen = useCallback(() => {
-    const overlay = overlayRef.current;
-    if (!overlay) return;
-    // Every rejection here is a decision the browser is entitled to make
-    // (denied permission, gesture requirement, already exiting) — the state
-    // then simply stays where it was.
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-    } else {
-      void overlay.requestFullscreen().catch(() => {});
-    }
-  }, []);
-
-  /*
-   * The state is derived from the event, never from the click: F11, the browser
-   * Esc and the window manager all leave fullscreen without asking us.
-   */
-  useEffect(() => {
-    const syncFullscreen = () => setIsFullscreen(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', syncFullscreen);
-    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
-  }, []);
-
-  /*
-   * Leaving the lightbox by any route — X, backdrop click, Esc, a navigation —
-   * unmounts this component while the document is still fullscreen. Without
-   * this the visitor is left in a fullscreen *gallery page* with no obvious way
-   * back. Only ever exits a fullscreen this component asked for.
-   */
-  useEffect(() => {
-    const overlay = overlayRef.current;
-    return () => {
-      if (overlay && document.fullscreenElement === overlay) {
-        void document.exitFullscreen().catch(() => {});
-      }
-    };
-  }, []);
-
-  // Preload adjacent images (skip videos — they stream on demand)
-  useEffect(() => {
-    const preload = (index: number) => {
-      if (index >= 0 && index < assets.length && assets[index].type !== 'video') {
-        const img = new Image();
-        img.src = canonicalImageUrl(assets[index].previewUrl);
-      }
-    };
-    preload(currentIndex + 1);
-    preload(currentIndex - 1);
-  }, [currentIndex, assets]);
-
-  // While zoomed one finger pans the photo, so it must not also navigate.
-  const { handleTouchStart, handleTouchEnd } = useSwipe({
+  // While zoomed one finger pans the photo, so it must not also navigate or dismiss.
+  const {
+    handleTouchStart,
+    handleTouchMove,
+    handleTouchEnd,
+    handleTouchCancel,
+    dragY,
+    isDragging,
+  } = useSwipe({
     onSwipeLeft: manualNext,
     onSwipeRight: manualPrev,
+    onSwipeDown: onClose,
     enabled: !zoom.zoomed,
+    dismissEnabled:
+      !zoom.zoomed &&
+      !showExif &&
+      !showComments &&
+      !showShortcuts &&
+      openSlideshowMenu === null &&
+      copyState !== 'manual',
   });
+  const dragProgress = dragY > 0 ? Math.min(1, dragY / 260) : 0;
 
   /*
    * Keyboard control and the scroll lock belong to the lightbox, not to whoever
@@ -517,13 +545,12 @@ export function Lightbox({
 
       switch (action) {
         case 'close':
-          // Innermost layer first: Esc dismisses the shortcut list, then leaves
-          // the zoom, then fullscreen, and only closes the viewer once nothing
-          // is stacked on top of it. Most browsers swallow this Esc to exit
-          // fullscreen themselves and never dispatch it — that branch is for
-          // the ones that do dispatch it, which would otherwise close the
-          // lightbox and leave the page behind it fullscreen.
-          if (showShortcuts) setShowShortcuts(false);
+          // Innermost layer first: Esc dismisses any open slideshow popover,
+          // comment drawer or shortcut list, then leaves the zoom, then
+          // fullscreen, and only closes the viewer once nothing is stacked.
+          if (activeSlideshowMenu) setOpenSlideshowMenu(null);
+          else if (showComments) setShowComments(false);
+          else if (showShortcuts) setShowShortcuts(false);
           else if (zoomed) resetZoom();
           else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
           else onClose();
@@ -560,6 +587,26 @@ export function Lightbox({
         case 'zoomReset':
           if (zoomed) resetZoom();
           break;
+        case 'toggleBookVote':
+          if (isProofCuration && proofSession && current && !proofSession.submitted) {
+            e.preventDefault();
+            proofSession.toggleBookVote(current.id);
+          }
+          break;
+        case 'toggleNeedsEdit':
+          if (isProofCuration && proofSession && current && !proofSession.submitted) {
+            e.preventDefault();
+            proofSession.toggleNeedsEdit(current.id);
+          }
+          break;
+        case 'focusComment':
+          if (isProofCuration && proofSession && current) {
+            e.preventDefault();
+            setShowExif(false);
+            setShowComments(true);
+            requestAnimationFrame(() => commentInputRef.current?.focus());
+          }
+          break;
         case 'shortcutList':
           toggleShortcuts();
           break;
@@ -576,11 +623,9 @@ export function Lightbox({
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
     };
   }, [
     canFullscreen,
@@ -597,7 +642,10 @@ export function Lightbox({
     manualNext,
     manualPrev,
     showExifToggle,
+    showComments,
     showShortcuts,
+    proofSession,
+    isProofCuration,
     toggleFullscreen,
     toggleShortcuts,
   ]);
@@ -606,10 +654,14 @@ export function Lightbox({
   const handleOverlayClick = useCallback(
     (e: React.MouseEvent) => {
       if (e.target === overlayRef.current) {
+        if (activeSlideshowMenu) {
+          setOpenSlideshowMenu(null);
+          return;
+        }
         onClose();
       }
     },
-    [onClose],
+    [activeSlideshowMenu, onClose],
   );
 
   /*
@@ -624,6 +676,7 @@ export function Lightbox({
     if (shortcut.availability === 'fullscreen') return canFullscreen;
     if (shortcut.availability === 'download') return Boolean(current?.downloadUrl);
     if (shortcut.availability === 'zoom') return canZoom;
+    if (shortcut.availability === 'proofing') return isProofCuration;
     return true;
   }).map((shortcut) => {
     let label: string = t.lightbox[shortcut.labelKey];
@@ -636,19 +689,82 @@ export function Lightbox({
     return { keys: shortcutDisplayKeys(shortcut), label };
   });
 
+  const placardMeta = useMemo(() => formatPlacardMeta(exifData, current), [exifData, current]);
+
+  const qrData = useMemo(() => {
+    if (!showQrOverlay || Boolean(proofSession) || !mounted || typeof window === 'undefined') {
+      return null;
+    }
+    try {
+      const pathname = routePathname || window.location.pathname;
+      const cleanUrl = buildKioskCleanAlbumUrl(
+        {
+          origin: window.location.origin,
+          pathname,
+          search: window.location.search,
+        },
+        siteUrl,
+      );
+      const matrix = encodeQrMatrix(cleanUrl, 'M');
+      return {
+        size: matrix.size,
+        path: qrSvgPath(matrix),
+        url: cleanUrl,
+      };
+    } catch {
+      return null;
+    }
+  }, [showQrOverlay, proofSession, mounted, routePathname, siteUrl]);
+
+  const kenBurnsStyle = (index: number, asset: PhotoItem) => {
+    const len = KEN_BURNS_VARIANTS.length;
+    const variant = KEN_BURNS_VARIANTS[((index % len) + len) % len];
+    const ratio =
+      loadedRatios[asset.id] ??
+      (asset.aspectRatio && Number.isFinite(asset.aspectRatio) && asset.aspectRatio > 0
+        ? asset.aspectRatio
+        : undefined);
+    return {
+      '--kb-duration': `${(slideshowSeconds ?? 0) + 1.2}s`,
+      '--kb-x': variant.x,
+      '--kb-y': variant.y,
+      ...(ratio ? { '--photo-ratio': String(ratio) } : {}),
+    } as React.CSSProperties;
+  };
+  const kenBurnsActive =
+    kenBurns && isCrossfadeStage && imageLoaded && !reducedMotion && slideshowSeconds !== null;
+
+  useEffect(() => {
+    const img = previewRef.current;
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    img.style.setProperty('--photo-ratio', String(ratio));
+    setLoadedRatios((prev) =>
+      prev[current.id] === ratio ? prev : { ...prev, [current.id]: ratio },
+    );
+  }, [current.id, retryCount]);
+
   const lightboxJsx = (
     <div
       className={[
         styles.overlay,
+        isProofCuration ? styles.overlayProofing : '',
         zoom.requested ? styles.overlayZoom : '',
+        kioskMode && slideshowSeconds !== null && !zoom.zoomed ? styles.overlayKiosk : '',
         chromeHidden ? styles.overlayIdle : '',
+        dragY > 0 ? styles.overlayDragging : '',
       ]
         .filter(Boolean)
         .join(' ')}
       ref={overlayRef}
+      style={
+        dragY > 0 ? ({ '--drag-progress': String(dragProgress) } as React.CSSProperties) : undefined
+      }
       onClick={handleOverlayClick}
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       role="dialog"
       aria-modal="true"
       aria-label={t.lightbox.viewer}
@@ -702,22 +818,58 @@ export function Lightbox({
         ref={setImageContainer}
         className={[
           styles.imageContainer,
+          isCrossfadeStage ? styles.stageCrossfade : '',
+          kioskMode && isCrossfadeStage ? styles.stageKiosk : '',
           canZoom ? styles.zoomable : '',
           zoom.zoomed ? styles.zoomed : '',
           zoom.requested ? styles.zoomEngaged : '',
+          isDragging
+            ? styles.imageContainerDragging
+            : !zoom.zoomed
+              ? styles.imageContainerSnap
+              : '',
         ]
           .filter(Boolean)
           .join(' ')}
-        style={{
-          backgroundColor: current.dominantColor || '#000',
-          backgroundImage:
-            current.type !== 'video' && current.blurDataURL
-              ? `url(${current.blurDataURL})`
-              : undefined,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
+        style={
+          isCrossfadeStage
+            ? dragY > 0
+              ? {
+                  transform: `translate3d(0, ${dragY}px, 0) scale(${(1 - dragProgress * 0.14).toFixed(3)})`,
+                }
+              : undefined
+            : {
+                backgroundColor: current.dominantColor || '#000',
+                backgroundImage:
+                  current.type !== 'video' && current.blurDataURL
+                    ? `url(${current.blurDataURL})`
+                    : undefined,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                ...(dragY > 0
+                  ? {
+                      transform: `translate3d(0, ${dragY}px, 0) scale(${(1 - dragProgress * 0.14).toFixed(3)})`,
+                    }
+                  : {}),
+              }
+        }
       >
+        {activeOutgoing && (
+          // Same key as when it was the current photo, so React keeps the element
+          // and its pan and zoom carries on through the fade instead of resetting.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={`${activeOutgoing.asset.id}-${activeOutgoing.retryCount}`}
+            className={`${styles.crossfadeLayer} ${styles.crossfadeOutgoing}${
+              imageLoaded ? ` ${styles.crossfadeOutgoingFade}` : ''
+            }${kenBurns ? ` ${styles.kenBurnsActive}` : ''}`}
+            style={kenBurns ? kenBurnsStyle(activeOutgoing.index, activeOutgoing.asset) : undefined}
+            src={canonicalImageUrl(activeOutgoing.asset.previewUrl)}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+          />
+        )}
         {current.type === 'video' && current.videoUrl ? (
           // eslint-disable-next-line jsx-a11y/media-has-caption
           <video
@@ -745,12 +897,37 @@ export function Lightbox({
           <img
             key={`${current.id}-${retryCount}`}
             ref={previewRef}
-            className={`${styles.image}${imageLoaded ? ` ${styles.imageLoaded}` : ''}`}
+            className={
+              isCrossfadeStage
+                ? [
+                    styles.crossfadeLayer,
+                    styles.crossfadeIncoming,
+                    imageLoaded ? styles.crossfadeIncomingLoaded : '',
+                    kenBurnsActive ? styles.kenBurnsActive : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                : `${styles.image}${imageLoaded ? ` ${styles.imageLoaded}` : ''}`
+            }
             src={canonicalImageUrl(current.previewUrl)}
             alt={current.caption ?? ''}
             draggable={false}
-            style={zoom.imageStyle}
-            onLoad={() => {
+            style={
+              isCrossfadeStage
+                ? kenBurnsActive
+                  ? kenBurnsStyle(currentIndex, current)
+                  : undefined
+                : zoom.imageStyle
+            }
+            onLoad={(e) => {
+              const { naturalWidth, naturalHeight, style } = e.currentTarget;
+              if (naturalWidth && naturalHeight) {
+                const ratio = naturalWidth / naturalHeight;
+                style.setProperty('--photo-ratio', String(ratio));
+                setLoadedRatios((prev) =>
+                  prev[current.id] === ratio ? prev : { ...prev, [current.id]: ratio },
+                );
+              }
               setImageLoaded(true);
               setMediaError(false);
             }}
@@ -922,30 +1099,15 @@ export function Lightbox({
           {/* Living-room slideshow controls */}
           {assets.length > 1 && (
             <div className={styles.slideshowControls}>
-              <button
-                type="button"
-                className={`${styles.infoToggle} ${slideshowSeconds !== null ? styles.slideshowActive : ''}`}
-                onClick={toggleSlideshow}
-                aria-pressed={slideshowSeconds !== null}
-                aria-label={
-                  slideshowSeconds !== null ? t.lightbox.slideshowPause : t.lightbox.slideshowPlay
-                }
-                title={
-                  slideshowSeconds !== null ? t.lightbox.slideshowPause : t.lightbox.slideshowPlay
-                }
-              >
-                {slideshowSeconds !== null ? (
-                  <svg
-                    aria-hidden="true"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                  >
-                    <rect x="6" y="4" width="4" height="16" rx="1" />
-                    <rect x="14" y="4" width="4" height="16" rx="1" />
-                  </svg>
-                ) : (
+              {slideshowSeconds === null ? (
+                <button
+                  type="button"
+                  className={styles.infoToggle}
+                  onClick={toggleSlideshow}
+                  aria-pressed={false}
+                  aria-label={t.lightbox.slideshowPlay}
+                  title={t.lightbox.slideshowPlay}
+                >
                   <svg
                     aria-hidden="true"
                     width="13"
@@ -955,35 +1117,111 @@ export function Lightbox({
                   >
                     <polygon points="6 4 20 12 6 20 6 4" />
                   </svg>
-                )}
-              </button>
+                </button>
+              ) : (
+                <div className={styles.slideshowGroup}>
+                  <button
+                    type="button"
+                    className={styles.slideshowGroupBtn}
+                    onClick={toggleSlideshow}
+                    aria-pressed={true}
+                    aria-label={t.lightbox.slideshowPause}
+                    title={t.lightbox.slideshowPause}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <rect x="6" y="4" width="4" height="16" rx="1" />
+                      <rect x="14" y="4" width="4" height="16" rx="1" />
+                    </svg>
+                  </button>
 
-              {slideshowSeconds !== null && (
-                <>
-                  {LIVING_ROOM_SPEEDS.map((seconds) => (
+                  <span className={styles.slideshowDivider} aria-hidden="true" />
+
+                  <div
+                    className={styles.slideshowPopoverWrap}
+                    onMouseEnter={() => setOpenSlideshowMenu('speed')}
+                    onMouseLeave={() => setOpenSlideshowMenu(null)}
+                  >
                     <button
-                      key={seconds}
                       type="button"
-                      className={`${styles.slideshowSpeedBtn}${
-                        slideshowSeconds === seconds ? ` ${styles.slideshowSpeedActive}` : ''
+                      className={`${styles.slideshowGroupBtn} ${styles.slideshowIntervalTrigger}${
+                        activeSlideshowMenu === 'speed' ? ` ${styles.slideshowGroupBtnOpen}` : ''
                       }`}
-                      onClick={() => setSlideshowSeconds(seconds)}
-                      aria-pressed={slideshowSeconds === seconds}
-                      aria-label={t.lightbox.slideshowSpeed(seconds)}
+                      onClick={() => setOpenSlideshowMenu((m) => (m === 'speed' ? null : 'speed'))}
+                      aria-haspopup="menu"
+                      aria-expanded={activeSlideshowMenu === 'speed'}
+                      aria-label={t.lightbox.slideshowInterval}
+                      title={t.lightbox.slideshowInterval}
                     >
-                      {seconds}s
+                      <span>{slideshowSeconds}s</span>
+                      <svg
+                        aria-hidden="true"
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polyline points="6 15 12 9 18 15" />
+                      </svg>
                     </button>
-                  ))}
-                  {onJumpTo && (
+
+                    {activeSlideshowMenu === 'speed' && (
+                      <div className={styles.slideshowPopover}>
+                        <div
+                          className={`${styles.slideshowPopoverInner} ${styles.slideshowSpeedRow}`}
+                        >
+                          {LIVING_ROOM_SPEEDS.map((seconds) => (
+                            <button
+                              key={seconds}
+                              type="button"
+                              className={`${styles.slideshowSpeedPill}${
+                                slideshowSeconds === seconds
+                                  ? ` ${styles.slideshowSpeedPillActive}`
+                                  : ''
+                              }`}
+                              onClick={() => {
+                                setSlideshowSeconds(seconds);
+                                setOpenSlideshowMenu(null);
+                              }}
+                              aria-pressed={slideshowSeconds === seconds}
+                              aria-label={t.lightbox.slideshowSpeed(seconds)}
+                            >
+                              {seconds}s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <span className={styles.slideshowDivider} aria-hidden="true" />
+
+                  <div
+                    className={styles.slideshowPopoverWrap}
+                    onMouseEnter={() => setOpenSlideshowMenu('options')}
+                    onMouseLeave={() => setOpenSlideshowMenu(null)}
+                  >
                     <button
                       type="button"
-                      className={`${styles.slideshowSpeedBtn}${
-                        slideshowShuffle ? ` ${styles.slideshowSpeedActive}` : ''
+                      className={`${styles.slideshowGroupBtn}${
+                        activeSlideshowMenu === 'options' ? ` ${styles.slideshowGroupBtnOpen}` : ''
                       }`}
-                      onClick={() => setSlideshowShuffle((s) => !s)}
-                      aria-pressed={slideshowShuffle}
-                      aria-label={t.lightbox.slideshowShuffle}
-                      title={t.lightbox.slideshowShuffle}
+                      onClick={() =>
+                        setOpenSlideshowMenu((m) => (m === 'options' ? null : 'options'))
+                      }
+                      aria-haspopup="menu"
+                      aria-expanded={activeSlideshowMenu === 'options'}
+                      aria-label={t.lightbox.slideshowOptions}
+                      title={t.lightbox.slideshowOptions}
                     >
                       <svg
                         aria-hidden="true"
@@ -996,52 +1234,117 @@ export function Lightbox({
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       >
-                        <polyline points="16 3 21 3 21 8" />
-                        <line x1="4" y1="20" x2="21" y2="3" />
-                        <polyline points="21 16 21 21 16 21" />
-                        <line x1="15" y1="15" x2="21" y2="21" />
-                        <line x1="4" y1="4" x2="9" y2="9" />
+                        <line x1="4" y1="7" x2="20" y2="7" />
+                        <line x1="4" y1="17" x2="20" y2="17" />
+                        <circle cx="9" cy="7" r="2" fill="currentColor" stroke="none" />
+                        <circle cx="15" cy="17" r="2" fill="currentColor" stroke="none" />
                       </svg>
+                      {hasSlideshowOptions && (
+                        <span className={styles.slideshowActiveDot} aria-hidden="true" />
+                      )}
                     </button>
-                  )}
+
+                    {activeSlideshowMenu === 'options' && (
+                      <div
+                        className={`${styles.slideshowPopover} ${styles.slideshowOptionsPopover}`}
+                      >
+                        <div
+                          className={`${styles.slideshowPopoverInner} ${styles.slideshowOptionsList}`}
+                        >
+                          {onJumpTo && (
+                            <button
+                              type="button"
+                              className={`${styles.slideshowMenuItem}${
+                                slideshowShuffle ? ` ${styles.slideshowMenuItemActive}` : ''
+                              }`}
+                              onClick={() => setSlideshowShuffle((s) => !s)}
+                              aria-pressed={slideshowShuffle}
+                            >
+                              <span>{t.lightbox.slideshowShuffle}</span>
+                              <span className={styles.slideshowSwitch} aria-hidden="true" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={`${styles.slideshowMenuItem}${
+                              kenBurns ? ` ${styles.slideshowMenuItemActive}` : ''
+                            }`}
+                            onClick={() => setKenBurns((v) => !v)}
+                            aria-pressed={kenBurns}
+                          >
+                            <span>{t.lightbox.slideshowKenBurns}</span>
+                            <span className={styles.slideshowSwitch} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className={`${styles.slideshowMenuItem}${
+                              showPlacard ? ` ${styles.slideshowMenuItemActive}` : ''
+                            }`}
+                            onClick={handlePlacardToggle}
+                            aria-pressed={showPlacard}
+                          >
+                            <span>{t.lightbox.slideshowPlacard}</span>
+                            <span className={styles.slideshowSwitch} aria-hidden="true" />
+                          </button>
+                          {!proofSession && (
+                            <button
+                              type="button"
+                              className={`${styles.slideshowMenuItem}${
+                                showQrOverlay ? ` ${styles.slideshowMenuItemActive}` : ''
+                              }`}
+                              onClick={() => setShowQrOverlay((v) => !v)}
+                              aria-pressed={showQrOverlay}
+                            >
+                              <span>{t.lightbox.slideshowQr}</span>
+                              <span className={styles.slideshowSwitch} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {canFullscreen && (
-                    <button
-                      type="button"
-                      className={`${styles.slideshowSpeedBtn}${
-                        isFullscreen ? ` ${styles.slideshowSpeedActive}` : ''
-                      }`}
-                      onClick={toggleFullscreen}
-                      aria-pressed={isFullscreen}
-                      aria-label={
-                        isFullscreen
-                          ? t.lightbox.shortcutExitFullscreen
-                          : t.lightbox.shortcutFullscreen
-                      }
-                      title={
-                        isFullscreen
-                          ? t.lightbox.shortcutExitFullscreen
-                          : t.lightbox.shortcutFullscreen
-                      }
-                    >
-                      <svg
-                        aria-hidden="true"
-                        width="13"
-                        height="13"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
+                    <>
+                      <span className={styles.slideshowDivider} aria-hidden="true" />
+                      <button
+                        type="button"
+                        className={`${styles.slideshowGroupBtn}${
+                          isFullscreen ? ` ${styles.slideshowGroupBtnOpen}` : ''
+                        }`}
+                        onClick={toggleFullscreen}
+                        aria-pressed={isFullscreen}
+                        aria-label={
+                          isFullscreen
+                            ? t.lightbox.shortcutExitFullscreen
+                            : t.lightbox.shortcutFullscreen
+                        }
+                        title={
+                          isFullscreen
+                            ? t.lightbox.shortcutExitFullscreen
+                            : t.lightbox.shortcutFullscreen
+                        }
                       >
-                        <polyline points="15 3 21 3 21 9" />
-                        <polyline points="9 21 3 21 3 15" />
-                        <line x1="21" y1="3" x2="14" y2="10" />
-                        <line x1="3" y1="21" x2="10" y2="14" />
-                      </svg>
-                    </button>
+                        <svg
+                          aria-hidden="true"
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="15 3 21 3 21 9" />
+                          <polyline points="9 21 3 21 3 15" />
+                          <line x1="21" y1="3" x2="14" y2="10" />
+                          <line x1="3" y1="21" x2="10" y2="14" />
+                        </svg>
+                      </button>
+                    </>
                   )}
-                </>
+                </div>
               )}
             </div>
           )}
@@ -1053,7 +1356,9 @@ export function Lightbox({
               href={current.downloadUrl}
               download
               aria-label={t.lightbox.download}
+              aria-busy={savingSingle || undefined}
               title={t.lightbox.downloadTitle}
+              onClick={handleDownloadClick}
             >
               <svg
                 aria-hidden="true"
@@ -1070,7 +1375,13 @@ export function Lightbox({
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              {t.lightbox.downloadShort}
+              {canSaveToPhotos
+                ? activeReadySingle
+                  ? t.proofSession.saveToPhotosReady(1)
+                  : savingSingle
+                    ? t.download.preparing
+                    : t.proofSession.saveToPhotosSingle
+                : t.lightbox.downloadShort}
             </a>
           )}
         </div>
@@ -1081,6 +1392,15 @@ export function Lightbox({
           <span aria-hidden="true">
             {currentIndex + 1} / {assets.length}
           </span>
+          {current?.contributor && (
+            <span
+              className={styles.contributorBadge}
+              title={t.proofSession.uploadedBy(current.contributor)}
+            >
+              <IconUpload size={11} aria-hidden="true" />
+              <span className={styles.contributorBadgeName}>{current.contributor}</span>
+            </span>
+          )}
         </div>
 
         <div className={`${styles.bottomBarGroup} ${styles.bottomBarRight}`}>
@@ -1118,32 +1438,99 @@ export function Lightbox({
             </button>
           )}
 
-          {/* Proofing favorite button */}
-          {proofing && current && (
-            <button
-              type="button"
-              className={`${styles.infoToggle}${isFav ? ` ${styles.favActive}` : ''}`}
-              disabled={isProofLocked}
-              aria-pressed={isFav}
-              onClick={() => proofing.toggleFavorite(current.id)}
-              aria-label={
-                isProofLocked
-                  ? t.proofSession.locked
-                  : isFav
-                    ? t.proofing.removeFromFavorites
-                    : t.proofing.addToFavorites
-              }
-              title={
-                isProofLocked
-                  ? t.proofSession.locked
-                  : isFav
-                    ? t.proofing.removeFromFavorites
-                    : t.proofing.addToFavorites
-              }
-            >
-              <IconHeart size={14} fill={isFav ? 'currentColor' : 'none'} aria-hidden="true" />
-              {isFav ? t.proofing.saved : t.proofing.favorite}
-            </button>
+          {/* Proofing curation controls (session mode) or favorite button (anonymous mode) */}
+          {proofSession && current ? (
+            isProofCuration ? (
+              <>
+                <button
+                  type="button"
+                  className={`${styles.infoToggle}${hasMyBookVote ? ` ${styles.bookActive}` : ''}`}
+                  onClick={() => proofSession.toggleBookVote(current.id)}
+                  disabled={isProofLocked}
+                  aria-pressed={hasMyBookVote}
+                  aria-label={isProofLocked ? t.proofSession.locked : t.proofSession.bookVoteToggle}
+                  title={
+                    isProofLocked ? t.proofSession.locked : `${t.proofSession.bookVoteToggle} (B)`
+                  }
+                >
+                  <IconBook size={14} aria-hidden="true" />
+                  <span>{t.proofSession.bookVoteShort}</span>
+                  {proofSession.collaborative &&
+                    (!proofSession.allowOpenGuests && proofSession.reviewers.length > 0 ? (
+                      <span
+                        className={`${styles.voteBadge}${isAgreedPhoto ? ` ${styles.voteBadgeAgreed}` : ''}`}
+                      >
+                        {currentVotes.length}/{proofSession.reviewers.length}
+                      </span>
+                    ) : currentVotes.length > 0 ? (
+                      <span className={styles.voteBadge}>{currentVotes.length}</span>
+                    ) : null)}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.infoToggle}${isNeedsEdit ? ` ${styles.editActive}` : ''}`}
+                  onClick={() => proofSession.toggleNeedsEdit(current.id)}
+                  disabled={isProofLocked}
+                  aria-pressed={isNeedsEdit}
+                  aria-label={t.proofSession.needsEditToggle}
+                  title={
+                    isProofLocked ? t.proofSession.locked : `${t.proofSession.needsEditToggle} (E)`
+                  }
+                >
+                  <IconPencil size={14} aria-hidden="true" />
+                  <span>{t.proofSession.needsEditShort}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.infoToggle}${
+                    showComments || assetComments.length > 0 ? ` ${styles.commentActive}` : ''
+                  }`}
+                  onClick={handleCommentsToggle}
+                  aria-expanded={showComments}
+                  aria-controls="proof-comments-panel"
+                  aria-label={t.proofSession.commentsToggle}
+                  title={`${t.proofSession.commentsToggle} (N)`}
+                >
+                  <IconMessageSquare size={14} aria-hidden="true" />
+                  {assetComments.length > 0 && <span>{assetComments.length}</span>}
+                </button>
+                {proofSession.collaborative && currentVotes.length > 0 && (
+                  <span
+                    className={styles.voterChips}
+                    title={t.proofSession.votedBy(currentVotes.join(', '))}
+                  >
+                    {currentVotes.slice(0, 3).map((name) => (
+                      <span key={name} className={styles.voterChip}>
+                        {name}
+                      </span>
+                    ))}
+                    {currentVotes.length > 3 && (
+                      <span className={styles.voterChip}>+{currentVotes.length - 3}</span>
+                    )}
+                  </span>
+                )}
+                {!isProofLocked && (
+                  <span className={styles.proofShortcutHint} aria-hidden="true">
+                    {t.proofSession.shortcutHint}
+                  </span>
+                )}
+              </>
+            ) : null
+          ) : (
+            proofing &&
+            current && (
+              <button
+                type="button"
+                className={`${styles.infoToggle}${isFav ? ` ${styles.favActive}` : ''}`}
+                aria-pressed={isFav}
+                onClick={() => proofing.toggleFavorite(current.id)}
+                aria-label={isFav ? t.proofing.removeFromFavorites : t.proofing.addToFavorites}
+                title={isFav ? t.proofing.removeFromFavorites : t.proofing.addToFavorites}
+              >
+                <IconHeart size={14} fill={isFav ? 'currentColor' : 'none'} aria-hidden="true" />
+                {isFav ? t.proofing.saved : t.proofing.favorite}
+              </button>
+            )
           )}
 
           {/* EXIF toggle */}
@@ -1162,9 +1549,202 @@ export function Lightbox({
         </div>
       </div>
 
+      {/* Mobile-only compact proofing header (<= 640px) */}
+      {isProofCuration && proofSession && current && (
+        <div
+          className={styles.mobileProofTopBar}
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+        >
+          <span className={styles.mobileProofCounter} aria-hidden="true">
+            {currentIndex + 1} / {assets.length}
+          </span>
+          {current.contributor && (
+            <span
+              className={styles.mobileProofContributor}
+              title={t.proofSession.uploadedBy(current.contributor)}
+            >
+              <IconUpload size={12} aria-hidden="true" />
+              <span className={styles.mobileProofContributorName}>{current.contributor}</span>
+            </span>
+          )}
+          {proofSession.collaborative && currentVotes.length > 0 && (
+            <span
+              className={styles.mobileVoterSummary}
+              title={t.proofSession.votedBy(currentVotes.join(', '))}
+            >
+              {currentVotes.slice(0, 2).join(', ')}
+              {currentVotes.length > 2 ? ` +${currentVotes.length - 2}` : ''}
+            </span>
+          )}
+          {canZoom && (
+            <button
+              type="button"
+              className={styles.mobileProofTopBtn}
+              onClick={() => zoom.toggle()}
+              aria-pressed={zoom.zoomed}
+              aria-busy={zoom.zoomed && zoom.status === 'loading'}
+              aria-label={zoom.zoomed ? t.lightbox.zoomOut : t.lightbox.zoomIn}
+            >
+              {zoom.zoomed && zoom.status === 'loading' ? (
+                <span className={styles.zoomSpinner} aria-hidden="true" />
+              ) : (
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <line x1="21" y1="21" x2="16" y2="16" />
+                  <line x1="8" y1="11" x2="14" y2="11" />
+                  {!zoom.zoomed && <line x1="11" y1="8" x2="11" y2="14" />}
+                </svg>
+              )}
+            </button>
+          )}
+          {showExifToggle && (
+            <button
+              type="button"
+              className={styles.mobileProofTopBtn}
+              onClick={handleExifToggle}
+              aria-expanded={showExif}
+              aria-controls="exif-panel"
+              aria-label={t.lightbox.toggleInfo}
+            >
+              {showExif ? t.lightbox.hideInfo : t.lightbox.info}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Mobile-only thumb-zone proofing dock (<= 640px) */}
+      {isProofCuration && proofSession && current && (
+        <div
+          className={styles.mobileProofDock}
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+        >
+          <div className={styles.mobileProofRow}>
+            <button
+              type="button"
+              className={`${styles.mobileProofBtn} ${styles.mobileProofBtnPrimary}${
+                hasMyBookVote ? ` ${styles.mobileProofBtnBookActive}` : ''
+              }`}
+              onClick={() => proofSession.toggleBookVote(current.id)}
+              disabled={isProofLocked}
+              aria-pressed={hasMyBookVote}
+              aria-label={isProofLocked ? t.proofSession.locked : t.proofSession.bookVoteToggle}
+              title={isProofLocked ? t.proofSession.locked : t.proofSession.bookVoteToggle}
+            >
+              <IconBook size={18} aria-hidden="true" />
+              <span>{t.proofSession.bookVoteShort}</span>
+              {proofSession.collaborative &&
+                (!proofSession.allowOpenGuests && proofSession.reviewers.length > 0 ? (
+                  <span
+                    className={`${styles.mobileVoteBadge}${
+                      isAgreedPhoto && !hasMyBookVote ? ` ${styles.voteBadgeAgreed}` : ''
+                    }`}
+                  >
+                    {currentVotes.length}/{proofSession.reviewers.length}
+                  </span>
+                ) : currentVotes.length > 0 ? (
+                  <span className={styles.mobileVoteBadge}>{currentVotes.length}</span>
+                ) : null)}
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.mobileProofBtn}${
+                isNeedsEdit ? ` ${styles.mobileProofBtnEditActive}` : ''
+              }`}
+              onClick={() => proofSession.toggleNeedsEdit(current.id)}
+              disabled={isProofLocked}
+              aria-pressed={isNeedsEdit}
+              aria-label={t.proofSession.needsEditToggle}
+              title={isProofLocked ? t.proofSession.locked : t.proofSession.needsEditToggle}
+            >
+              <IconPencil size={18} aria-hidden="true" />
+              <span>{t.proofSession.needsEditShort}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.mobileProofBtn} ${styles.mobileProofBtnIcon}${
+                showComments || assetComments.length > 0
+                  ? ` ${styles.mobileProofBtnCommentActive}`
+                  : ''
+              }`}
+              onClick={handleCommentsToggle}
+              aria-expanded={showComments}
+              aria-controls="proof-comments-panel"
+              aria-label={t.proofSession.commentsToggle}
+            >
+              <IconMessageSquare size={18} aria-hidden="true" />
+              {assetComments.length > 0 && <span>{assetComments.length}</span>}
+            </button>
+          </div>
+
+          {assets.length > 1 && (
+            <div className={styles.mobileProofRow}>
+              <button
+                type="button"
+                className={`${styles.mobileProofBtn} ${styles.mobileProofBtnNav}`}
+                onClick={manualPrev}
+                aria-label={t.lightbox.previous}
+              >
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+                <span>{t.proofSession.prevShort}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.mobileProofBtn} ${styles.mobileProofBtnNav}`}
+                onClick={manualNext}
+                aria-label={t.lightbox.next}
+              >
+                <span>{t.proofSession.nextShort}</span>
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="9 6 15 12 9 18" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Clipboard unavailable — show the link rather than fail quietly */}
       {copyState === 'manual' && (
-        <div className={styles.copyManual} role="status">
+        <div className={styles.copyManual} role="status" data-swipe-ignore>
           <label className={styles.copyManualLabel} htmlFor="lightbox-permalink">
             {t.lightbox.copyManual}
           </label>
@@ -1180,9 +1760,86 @@ export function Lightbox({
         </div>
       )}
 
+      {/* Proofing comments drawer */}
+      {showComments && proofSession && current && (
+        <div id="proof-comments-panel" className={styles.commentPanel} data-swipe-ignore>
+          <div className={styles.commentHeader}>
+            <span className={styles.shortcutsTitle} style={{ margin: 0 }}>
+              {t.proofSession.commentsTitle}
+            </span>
+            {proofSession.collaborative && currentVotes.length > 0 && (
+              <span className={styles.commentVoters}>
+                {t.proofSession.votedBy(currentVotes.join(', '))}
+              </span>
+            )}
+          </div>
+          {assetComments.length === 0 ? (
+            <p className={styles.commentEmpty}>{t.proofSession.commentsEmpty}</p>
+          ) : (
+            <ul className={styles.commentList}>
+              {assetComments.map((c) => (
+                <li key={c.id} className={styles.commentItem}>
+                  <div className={styles.commentMeta}>
+                    <span className={styles.commentAuthor}>{c.author}</span>
+                    <span className={styles.commentTime}>
+                      {new Date(c.createdAt).toLocaleString(t.dateLocale, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                    {!proofSession.submitted && c.author === proofSession.activeReviewer && (
+                      <button
+                        type="button"
+                        className={styles.commentDelete}
+                        onClick={() => void proofSession.deleteComment(current.id, c.id)}
+                        aria-label={t.proofSession.commentDelete}
+                        title={t.proofSession.commentDelete}
+                      >
+                        <IconTrash size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <p className={styles.commentBody}>{c.text}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!proofSession.submitted && (
+            <form className={styles.commentForm} onSubmit={handleAddComment}>
+              <textarea
+                ref={commentInputRef}
+                className={styles.commentInput}
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddComment();
+                  }
+                }}
+                placeholder={t.proofSession.commentPlaceholder}
+                aria-label={t.proofSession.commentPlaceholder}
+                maxLength={500}
+                rows={2}
+                disabled={commentBusy}
+              />
+              <button
+                type="submit"
+                className={styles.commentSubmit}
+                disabled={commentBusy || !commentText.trim()}
+              >
+                {t.proofSession.commentSend}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
       {/* EXIF panel */}
       {showExif && (
-        <div id="exif-panel" className={styles.exifPanel}>
+        <div id="exif-panel" className={styles.exifPanel} data-swipe-ignore>
           {exifLoading ? (
             <div className={styles.exifRow}>
               <span className={styles.exifLabel}>{t.lightbox.loading}</span>
@@ -1256,7 +1913,7 @@ export function Lightbox({
         press them anyway. Whoever tries `?` or `h` finds them.
       */}
       {showShortcuts && (
-        <div id="lightbox-shortcuts" className={styles.shortcutsPanel}>
+        <div id="lightbox-shortcuts" className={styles.shortcutsPanel} data-swipe-ignore>
           <p className={styles.shortcutsTitle}>{t.lightbox.shortcuts}</p>
           <dl className={styles.shortcutsList}>
             {shortcutRows.map((row) => (
@@ -1275,14 +1932,65 @@ export function Lightbox({
         </div>
       )}
 
-      {slideshowSeconds !== null && !zoom.zoomed && current.type === 'image' && (
-        <div
-          key={`${current.id}-${slideshowSeconds}`}
-          className={styles.slideshowProgress}
-          style={{ animationDuration: `${slideshowSeconds}s` }}
-          aria-hidden="true"
-        />
-      )}
+      {/* Quiet museum-style placard for exhibition / slideshow mode */}
+      {showPlacard &&
+        slideshowSeconds !== null &&
+        !zoom.zoomed &&
+        !showExif &&
+        !showComments &&
+        placardMeta.hasContent && (
+          <aside
+            key={current.id}
+            className={`${styles.exhibitionPlacard}${chromeHidden ? '' : ` ${styles.exhibitionRaised}`}${activeSlideshowMenu !== null ? ` ${styles.exhibitionHidden}` : ''}`}
+            aria-label={t.lightbox.slideshowPlacard}
+          >
+            {placardMeta.title && <p className={styles.placardTitle}>{placardMeta.title}</p>}
+            {(placardMeta.gear || placardMeta.exposure) && (
+              <p className={styles.placardSpecs}>
+                {[placardMeta.gear, placardMeta.exposure].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {placardMeta.location && (
+              <p className={styles.placardLocation}>{placardMeta.location}</p>
+            )}
+          </aside>
+        )}
+
+      {/* Optional offline SVG QR code pointing to the clean album URL */}
+      {showQrOverlay &&
+        slideshowSeconds !== null &&
+        !zoom.zoomed &&
+        !showExif &&
+        !showComments &&
+        qrData && (
+          <div
+            className={`${styles.kioskQr}${chromeHidden ? '' : ` ${styles.exhibitionRaised}`}`}
+            title={qrData.url}
+            data-qr-url={qrData.url}
+          >
+            <div className={styles.kioskQrFrame}>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox={`-2 -2 ${qrData.size + 4} ${qrData.size + 4}`}
+                width="88"
+                height="88"
+                shapeRendering="crispEdges"
+                role="img"
+                aria-label={t.lightbox.kioskQrCaption}
+              >
+                <rect
+                  x="-2"
+                  y="-2"
+                  width={qrData.size + 4}
+                  height={qrData.size + 4}
+                  fill="#ffffff"
+                />
+                <path d={qrData.path} fill="#000000" />
+              </svg>
+            </div>
+            <span className={styles.kioskQrCaption}>{t.lightbox.kioskQrCaption}</span>
+          </div>
+        )}
     </div>
   );
 

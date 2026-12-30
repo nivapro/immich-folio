@@ -92,6 +92,11 @@ export const settings: AdminDictionary['settings'] = {
       retentionDays: (max: number) => `Debe ser un número entero de días entre 1 y ${max}.`,
       navLinkLabel: 'Necesita una etiqueta o el enlace se omitirá.',
       navLinkUrl: 'Debe ser una dirección http(s) completa o el enlace se omitirá.',
+      mapTileUrl: 'Debe ser una URL https:// de teselas con {z}, {x} y {y}.',
+      mapTileAttribution: 'La atribución es obligatoria para servidores personalizados.',
+      mapTileAttributionUrl: 'Debe ser una URL https:// válida.',
+      mapTileMaxZoom: (min: number, max: number) =>
+        `Debe ser un número entero entre ${min} y ${max}.`,
     },
   },
 
@@ -133,6 +138,36 @@ export const settings: AdminDictionary['settings'] = {
     /** {variable}: CARTO_API_KEY. */
     mapTileApiKeyHint:
       'El navegador del visitante la envía en las peticiones de teselas: restringe la clave al dominio de tu sitio en tu cuenta de CARTO. {variable} prevalece sobre este campo.',
+    mapDisabledJournalNote:
+      '/map está desactivado, pero los bloques de mapa del diario siguen usando el proveedor de abajo.',
+    mapConfigSummary: 'Motor de mapa y servidor de teselas',
+    mapRenderer: 'Motor de mapa',
+    mapRendererLeaflet: 'Plano 2D (Leaflet)',
+    mapRendererLeafletDesc: 'Mapa interactivo clásico de bajo consumo',
+    mapRendererGlobe: 'Globo 3D (MapLibre)',
+    mapRendererGlobeDesc: 'Globo giratorio en /map que se aplana al hacer zoom',
+    mapRendererMotionHint:
+      'Los visitantes con prefers-reduced-motion ven automáticamente el mapa 2D.',
+    mapTileProviderCustom: 'Servidor de teselas personalizado',
+    mapTileCustomApiKey: 'Clave API de teselas',
+    mapTileCustomApiKeyPlaceholder: 'Opcional si MAP_TILE_API_KEY está definida',
+    /** {variable}: MAP_TILE_API_KEY / CARTO_API_KEY. */
+    mapTileCustomApiKeyHint:
+      'Enviada por el navegador de los visitantes en las URL de teselas — usa una clave pública restringida al dominio de tu sitio. {variable} reemplaza este campo.',
+    mapTileApiKeyMissing:
+      'Sin clave API — el mapa usa OpenStreetMap como respaldo hasta que introduzcas una clave o definas MAP_TILE_API_KEY.',
+    mapTileUrl: 'Plantilla de URL de teselas',
+    mapTileUrlPlaceholder: 'https://tiles.example.com/{z}/{x}/{y}.png',
+    mapTileUrlHint: 'Solo HTTPS. Debe incluir {z}, {x} y {y} (opcional {r} y {key}).',
+    mapTileAttribution: 'Texto de atribución',
+    mapTileAttributionPlaceholder: '© Example Maps',
+    mapTileAttributionUrl: 'Enlace de atribución (opcional)',
+    mapTileAttributionUrlPlaceholder: 'https://example.com',
+    mapTileMaxZoom: 'Zoom máximo',
+    mapTilePrivacyName: 'Nombre del proveedor (privacidad, opcional)',
+    mapTilePrivacyNamePlaceholder: 'Por defecto: dominio de la URL',
+    mapTileFilterTiles: 'Aplicar filtro de color del tema',
+    mapTileFilterTilesDesc: 'Atenuar/invertir teselas claras para combinar con el tema',
     proofing: 'Selección por clientes',
     proofingDesc: 'Los visitantes marcan con un corazón, filtran y exportan una selección de fotos',
     zoom: 'Zoom de fotos',
@@ -142,6 +177,9 @@ export const settings: AdminDictionary['settings'] = {
     proofingEmailPlaceholder: 'Por defecto, el correo de contacto del pie de página',
     proofingEmailHint:
       'A dónde envía una selección el botón «Enviar correo al fotógrafo». Si está vacío, se usa el correo de contacto del pie de página; si no hay ninguno, el botón se oculta.',
+    proofingGuestUploads: 'Subidas de invitados',
+    proofingGuestUploadsDesc:
+      'Permite a los invitados de prueba subir sus fotos a álbumes compartidos de Immich separados (desactivado por defecto)',
 
     privacyGroup: 'Qué saben de ti los visitantes',
     privacyGroupDesc: 'Qué revela cada foto y qué se cuenta de una visita.',

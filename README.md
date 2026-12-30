@@ -17,7 +17,7 @@ A self-hosted portfolio powered by [Immich](https://immich.app). It acts as a **
   <img src="docs/assets/architecture-reverse-proxy.png" width="100%" alt="How Immich Folio works: visitors reach the public portfolio over the internet while Immich Folio talks to your private Immich server on the local network only" />
 </p>
 
-**Latest: v0.25.0** — interactive 3-step Travel Journal Assistant with unlisted stories & chapter jump chips, Japanese (`ja`) & Simplified Chinese (`zh-CN`), Immich 4.0 compatibility, Site URL support for copied links (thanks [@Dracco61](https://github.com/Dracco61)), and a complete Admin, Visitor & Client Proofing UX polish pass. → [Release notes](https://github.com/phareworks/immich-folio/releases/latest)
+**Latest: v0.26.0** — collaborative photobook proofing & Event Collection mode with guest uploads and Save to Photos, persistent disk image cache with background pre-warming, Immich-free `DEMO_MODE`, kiosk/exhibition mode & full-window crossfade slideshow with still-frame Ken Burns (thanks [@vadintor](https://github.com/vadintor)), mobile Lightbox swipe-down-to-dismiss, optional MapLibre 3D globe & custom map tile providers, `ADMIN_AUTH_HEADER` reverse-proxy SSO, core architecture refactors, and comprehensive OWASP 2025 security hardening. → [Release notes](https://github.com/phareworks/immich-folio/releases/latest)
 
 ## Features
 
@@ -26,7 +26,7 @@ A self-hosted portfolio powered by [Immich](https://immich.app). It acts as a **
 - **Fullscreen lightbox** — keyboard and swipe navigation, EXIF panel, and opt-in zoom to full resolution ([guide](docs/gallery-features.md#photo-zoom))
 - **Fourteen theme presets & 3D album covers** — each in dark and light (including _Atelier_ and _Darkroom_), plus six 3D album cover presentations (Acrylic Block, Acrylic + Stack, Archival Slipcase, Passepartout Fan, Acrylic Scrub, Light-Table Slides) configurable globally or per page ([guide](docs/theming.md))
 - **Journal and photo essays** — long-form stories via Lighttable auto-compose, Filmstrip drag & drop, live albums, templates, or Markdown ([workflows](docs/journal-guide.md) · [syntax](docs/journal.md))
-- **Client work** — password-protected pages, proofing with favourites, private proofing links and originals as a ZIP
+- **Client work & group events** — password-protected pages, collaborative photobook proofing (multi-reviewer votes, consensus filters, notes, Lightroom/JSON export), event & trip collection links with guest uploads, and originals as single files or ZIP
 - **Admin panel** — visual page builder, journal studio, settings editor, backups and diagnostics at `/admin` ([guide](docs/admin-panel.md))
 - **Private by design** — your Immich URL and API key never reach the browser, asset IDs are encrypted into opaque tokens, and only the albums you list are reachable
 - **Eight interface languages**, cookieless analytics and dynamic social preview images
@@ -45,7 +45,7 @@ A self-hosted portfolio powered by [Immich](https://immich.app). It acts as a **
 
 ## Showbook
 
-Prefer a curated visual tour you can flip through offline? The **Immich Folio Showbook** is a 16-page, 4:3 digital monograph showcasing the gallery layouts, fourteen theme presets, 3D album cover styles, photo essays, client proofing, and admin studio — available as a ~2 MB PDF in all six supported languages.
+Prefer a curated visual tour you can flip through offline? The **Immich Folio Showbook** is a 16-page, 4:3 digital monograph showcasing the gallery layouts, fourteen theme presets, 3D album cover styles, photo essays, client proofing, and admin studio — available as a ~2 MB PDF in six languages.
 
 <p align="center">
   <a href="https://github.com/phareworks/immich-folio/releases/latest/download/immich-folio-showbook-en.pdf">
@@ -65,6 +65,16 @@ Prefer a curated visual tour you can flip through offline? The **Immich Folio Sh
 
 ## Quick start
 
+**Try it in 10 seconds (no Immich server required):**
+
+```bash
+docker run --rm -p 127.0.0.1:7211:7211 -e DEMO_MODE=true ghcr.io/phareworks/immich-folio:latest
+```
+
+Open `http://localhost:7211` to browse bundled sample albums, the fullscreen lightbox, EXIF panel, client proofing, and the world map.
+
+**Connect your own Immich server:**
+
 You need an Immich server (3.0 or newer, including 4.x) and Node.js 20+, or just Docker. [Immich setup](docs/immich-setup.md) covers the API key and its permissions.
 
 ```bash
@@ -83,7 +93,8 @@ The wizard writes the same files you would write yourself, so the manual route r
 
 ```bash
 cp .env.local.example .env.local
-# Edit .env.local with your Immich server URL and API key
+# Edit .env.local with your Immich server URL, API key, and a generated AUTH_SECRET:
+#   openssl rand -hex 32
 
 cp content/gallery.yaml.example content/gallery.yaml
 # Edit gallery.yaml with your album UUIDs
@@ -106,7 +117,7 @@ services:
     container_name: immich-folio
     restart: unless-stopped
     ports:
-      - '7211:7211'
+      - '127.0.0.1:7211:7211'
     volumes:
       - ./content:/app/content
 ```

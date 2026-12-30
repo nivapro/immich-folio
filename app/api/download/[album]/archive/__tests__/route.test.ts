@@ -31,6 +31,7 @@ vi.mock('@/lib/rate-limit', () => ({
 vi.mock('@/lib/auth', () => ({
   siteLockResponse: vi.fn(() => null),
   isAlbumReachable: vi.fn(() => true),
+  isAlbumDownloadReachable: vi.fn(() => true),
 }));
 vi.mock('next/headers', () => ({
   cookies: vi.fn(() => Promise.resolve({ get: () => undefined })),
@@ -40,6 +41,7 @@ import { GET, POST } from '../route';
 import { getConfig, getConfigOrNull } from '@/lib/config';
 import { decodeAssetId } from '@/lib/tokens';
 import { immich } from '@/lib/immich';
+import { isAlbumDownloadReachable, isAlbumReachable } from '@/lib/auth';
 import { getClientIp } from '@/lib/rate-limit';
 
 const mockConfig = getConfig as unknown as ReturnType<typeof vi.fn>;
@@ -47,6 +49,8 @@ const mockConfigOrNull = getConfigOrNull as unknown as ReturnType<typeof vi.fn>;
 const mockDecode = decodeAssetId as unknown as ReturnType<typeof vi.fn>;
 const mockGetAlbum = immich.getAlbum as unknown as ReturnType<typeof vi.fn>;
 const mockStream = immich.streamAsset as unknown as ReturnType<typeof vi.fn>;
+const mockIsReachable = isAlbumReachable as unknown as ReturnType<typeof vi.fn>;
+const mockIsDownloadReachable = isAlbumDownloadReachable as unknown as ReturnType<typeof vi.fn>;
 const mockClientIp = getClientIp as unknown as ReturnType<typeof vi.fn>;
 
 const ALBUM = {
@@ -60,7 +64,7 @@ const ALBUM = {
 
 /** A config where the album is on the allowlist and opted into downloads. */
 function optedIn() {
-  return { albums: ['album-uuid'], albumDownloads: { 'album-uuid': true } };
+  return { albums: ['album-uuid'], albumSettings: { 'album-uuid': { download: true } } };
 }
 
 /** Decode album/asset tokens into the UUIDs under test; unknown → null. */
@@ -123,6 +127,12 @@ beforeEach(() => {
   decodeMap();
   mockConfig.mockReturnValue(optedIn());
   mockConfigOrNull.mockReturnValue(null);
+  mockIsReachable.mockReturnValue(true);
+  mockIsDownloadReachable.mockImplementation(
+    (albumId: string, getCookie: (name: string) => string | undefined) =>
+      Boolean(getConfig()?.albumSettings?.[albumId]?.download) &&
+      isAlbumReachable(albumId, getCookie),
+  );
   mockGetAlbum.mockResolvedValue(ALBUM);
   // A fresh stream per call — a real Immich fetch never hands back the same
   // body twice, and a shared web stream would be locked by the first consumer.
@@ -142,13 +152,13 @@ describe('GET /api/download/[album]/archive', () => {
   });
 
   it('refuses an album that has not opted into downloads', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const res = await GET(getReq(), params);
     expect(res.status).toBe(404);
   });
 
   it('refuses an album that is not on the allowlist', async () => {
-    mockConfig.mockReturnValue({ albums: [], albumDownloads: { 'album-uuid': true } });
+    mockConfig.mockReturnValue({ albums: [], albumSettings: { 'album-uuid': { download: true } } });
     const res = await GET(getReq(), params);
     expect(res.status).toBe(404);
   });
@@ -249,14 +259,14 @@ describe('POST /api/download/[album]/archive', () => {
 
 describe('refusals', () => {
   it('renders HTML for a browser navigation instead of raw JSON', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const res = await GET(browsesHtml(), params);
     expect(res.status).toBe(404);
     expect(res.headers.get('content-type')).toContain('text/html');
   });
 
   it("speaks the site's language", async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     mockConfigOrNull.mockReturnValue({ lang: 'de' });
     const html = await (await GET(browsesHtml(), params)).text();
     expect(html).toContain('<html lang="de">');
@@ -265,7 +275,7 @@ describe('refusals', () => {
   });
 
   it('links back to the page the download started from', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const html = await (
       await GET(browsesHtml('http://localhost/deutschland/kloster-chorin?fav=abc'), params)
     ).text();
@@ -273,7 +283,7 @@ describe('refusals', () => {
   });
 
   it('does not follow a foreign referer', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const html = await (await GET(browsesHtml('https://evil.example/phish'), params)).text();
     expect(html).toContain('href="/"');
     expect(html).not.toContain('evil.example');
@@ -286,7 +296,7 @@ describe('refusals', () => {
    * `nextUrl.origin` sent every visitor home.
    */
   it('follows the Referer when Next knows itself as localhost but was asked as another host', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const req = new NextRequest('http://localhost:3598/api/download/album-token/archive', {
       headers: {
         Accept: 'text/html',
@@ -299,14 +309,14 @@ describe('refusals', () => {
   });
 
   it('does not follow a Referer whose path would read as a host', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const html = await (await GET(browsesHtml('http://localhost//evil.example/x'), params)).text();
     expect(html).toContain('href="/"');
     expect(html).not.toContain('evil.example');
   });
 
   it('ignores X-Forwarded-Host unless a proxy is trusted', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const req = new NextRequest('http://localhost/api/download/album-token/archive', {
       headers: {
         Accept: 'text/html',
@@ -324,7 +334,7 @@ describe('refusals', () => {
    * accent in an inline stylesheet, and a policy that allows nothing else.
    */
   it("wears the site's colour mode and accent, under a policy that allows only its style", async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     mockConfigOrNull.mockReturnValue({
       lang: 'de',
       colorMode: 'dark',
@@ -342,14 +352,14 @@ describe('refusals', () => {
   });
 
   it("follows the visitor's OS when the site's mode is auto", async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     mockConfigOrNull.mockReturnValue({ colorMode: 'auto' });
     const html = await (await GET(browsesHtml(), params)).text();
     expect(html).toContain('@media (prefers-color-scheme: light){:root{color-scheme:light;');
   });
 
   it('keeps JSON for an API caller', async () => {
-    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumDownloads: {} });
+    mockConfig.mockReturnValue({ albums: ['album-uuid'], albumSettings: {} });
     const res = await GET(getReq(), params);
     expect(res.status).toBe(404);
     expect(res.headers.get('content-type')).toContain('application/json');

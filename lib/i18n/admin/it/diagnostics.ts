@@ -119,6 +119,21 @@ export const diagnostics: AdminDictionary['diagnostics'] = {
       `La cache in memoria contiene ${n} ${n === 1 ? 'elemento' : 'elementi'}`,
     cacheDetail:
       'Elenchi degli album e metadati delle foto da Immich. Ricaricare svuota la cache e rilegge la configurazione; le prossime visualizzazioni sono più lente, nient’altro.',
+    diskCacheOffTitle: 'La cache immagini su disco è disattivata',
+    diskCacheOffDetail:
+      'Imposta CACHE_DIR per conservare miniature e anteprime su disco tra un riavvio e l’altro.',
+    diskCacheTitle: (entries: number, usedMb: string, maxMb: string) =>
+      `${entries} ${entries === 1 ? 'immagine' : 'immagini'} nella cache su disco (${usedMb} / ${maxMb} MB)`,
+    diskCacheDetail: (hits: number, misses: number) =>
+      hits + misses > 0
+        ? `${Math.round((hits / (hits + misses)) * 100)}% hit rate (${hits} hit, ${misses} miss). Svuotata insieme alla cache in memoria al ricaricamento.`
+        : 'Miniature e anteprime memorizzate su disco. Svuotata insieme alla cache in memoria al ricaricamento.',
+    diskCachePrewarming: (warmed: number, queued: number) =>
+      `Preriscaldamento in background (${warmed} caricate, ${queued} in coda).`,
+    diskCachePrewarmed: (warmed: number, skipped: number) =>
+      `Ultimo preriscaldamento: ${warmed} caricate, ${skipped} già in cache.`,
+    diskCachePrewarmFailed: (failed: number) =>
+      `${failed} non riuscite durante il preriscaldamento.`,
     clearing: 'Ricaricamento…',
     clearCache: 'Ricarica',
     clearCacheSuccess: 'Cache svuotata e configurazione ricaricata.',

@@ -139,7 +139,7 @@ describe('ProofSessionControls', () => {
     fireEvent.click(screen.getByText('Review & submit'));
     expect(screen.getByText('2 downloads left')).toBeTruthy();
 
-    const downloadBtn = screen.getByRole('button', { name: 'Download all photos (.zip)' });
+    const downloadBtn = screen.getByRole('button', { name: 'All as ZIP' });
     fireEvent.click(downloadBtn);
     expect(clickSpy).toHaveBeenCalledTimes(1);
     // Preparing state disables both buttons and does NOT decrement before server confirms.
@@ -161,5 +161,26 @@ describe('ProofSessionControls', () => {
     expect((downloadBtn as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText('1 download left')).toBeTruthy();
     clickSpy.mockRestore();
+  });
+
+  it('warns in the submit modal when a collaborative reviewer has not voted yet', () => {
+    renderControls({
+      collaborative: true,
+      reviewers: ['Anna', 'Ben'],
+      activeReviewer: 'Anna',
+      bookVotes: { t3: ['Anna'] },
+    });
+    fireEvent.click(screen.getByText('Review & submit'));
+    expect(screen.getByText('Anna: 1 · Ben: 0')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Ben has not picked any photos yet — submitting locks the gallery for everyone.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('hides the submit button when allowSubmit is false', () => {
+    renderControls({ allowSubmit: false, download: 'none' });
+    expect(screen.queryByText('Review & submit')).toBeNull();
   });
 });

@@ -12,31 +12,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useProofing } from './ProofingContext';
 import { useDictionary } from './I18nProvider';
 import { useModalDialog } from '@/hooks/useModalDialog';
-import { IconHeart } from './Icons';
+import { IconBook, IconHeart } from './Icons';
 
 const DOWNLOAD_COOLDOWN_MS = 4500;
 const DOWNLOAD_STATUS_POLL_MS = 1500;
-
-const barStyle: React.CSSProperties = {
-  position: 'fixed',
-  bottom: '24px',
-  right: '24px',
-  left: 'auto',
-  zIndex: 990,
-  display: 'flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: '12px',
-  padding: '8px 16px',
-  borderRadius: 'var(--radius-lg)',
-  background: 'var(--bg-card, #1e1e1e)',
-  color: 'var(--text-primary, #ffffff)',
-  border: '1px solid var(--border-subtle, rgba(255,255,255,0.15))',
-  boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-  backdropFilter: 'blur(8px)',
-  maxWidth: 'calc(100vw - 32px)',
-};
-
 const primaryButton: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -65,7 +44,11 @@ const secondaryButton: React.CSSProperties = {
   border: '1px solid var(--border-subtle)',
 };
 
-export function ProofSessionControls() {
+export function ProofSessionControls({
+  hideFilterButton = false,
+}: {
+  hideFilterButton?: boolean;
+} = {}) {
   const t = useDictionary();
   const proofing = useProofing();
   const [open, setOpen] = useState(false);
@@ -83,10 +66,35 @@ export function ProofSessionControls() {
     };
   }, []);
 
-  if (!proofing?.session) return null;
+  if (!proofing?.session || proofing.session.mode === 'collect') return null;
   const { session, isFilterActive, setIsFilterActive, getSelectedTokens } = proofing;
-  const count = getSelectedTokens().length;
+  const selectedTokens = getSelectedTokens();
+  const count = selectedTokens.length;
+  const agreedCount = session.collaborative
+    ? selectedTokens.filter((tok) => session.isAgreed(tok)).length
+    : 0;
+  const needsEditCount = session.needsEditSet.size;
   const p = t.proofSession;
+  const reviewerVoteCounts = session.collaborative
+    ? (() => {
+        const counts = new Map<string, number>();
+        for (const r of session.reviewers) counts.set(r, 0);
+        for (const voters of Object.values(session.bookVotes)) {
+          for (const v of voters) {
+            counts.set(v, (counts.get(v) ?? 0) + 1);
+          }
+        }
+        return counts;
+      })()
+    : null;
+  const unvotedReviewers =
+    session.collaborative && !session.allowOpenGuests && session.reviewers.length >= 2
+      ? session.reviewers.filter((r) => (reviewerVoteCounts?.get(r) ?? 0) === 0)
+      : [];
+  const agreedLabel =
+    session.reviewers.length >= 3
+      ? `${agreedCount} ${p.statAllAgreedLabel}`
+      : p.statAgreed(agreedCount);
 
   const status =
     session.saveState === 'saving'
@@ -111,10 +119,11 @@ export function ProofSessionControls() {
     // Trigger native streaming download without buffering the ZIP in memory.
     const link = document.createElement('a');
     link.href = downloadHref(scope);
+    link.download = '';
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
-    link.remove();
+    window.setTimeout(() => link.remove(), 1000);
 
     // Update `downloadsRemaining` from the server instead of decrementing optimistically.
     if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
@@ -138,28 +147,46 @@ export function ProofSessionControls() {
   const selectionSaved =
     !session.unsaved && session.saveState !== 'saving' && session.saveState !== 'error';
   const isDownloading = downloadingScope !== null;
+  const showReviewButton = session.allowSubmit || canDownload;
+
+  if (
+    !showReviewButton &&
+    !status &&
+    session.saveState !== 'error' &&
+    (hideFilterButton || (!isFilterActive && count === 0))
+  ) {
+    return null;
+  }
 
   return (
     <>
-      <div className="proofing-sticky-bar proof-session-bar" style={barStyle}>
-        {(count > 0 || isFilterActive) && (
+      <div className="proofing-sticky-bar proof-session-bar">
+        {!hideFilterButton && (count > 0 || isFilterActive) && (
           <button
             type="button"
+            className="proof-session-bar__filter"
             onClick={() => setIsFilterActive((prev) => !prev)}
             aria-pressed={isFilterActive}
             style={{
               background: isFilterActive ? 'var(--accent, #e60012)' : 'var(--bg-card-hover)',
               color: isFilterActive ? 'var(--on-accent, #fff)' : 'var(--text-primary)',
               border: 'none',
-              padding: '6px 14px',
               borderRadius: 'var(--radius-md)',
-              fontSize: '0.85rem',
               fontWeight: 500,
               cursor: 'pointer',
             }}
           >
             {isFilterActive ? (
               t.proofing.showAll
+            ) : session.collaborative ? (
+              <>
+                <IconBook
+                  size={14}
+                  aria-hidden="true"
+                  style={{ verticalAlign: '-2px', marginRight: '0.35em' }}
+                />
+                {p.statInBook(count)}
+              </>
             ) : (
               <>
                 <IconHeart
@@ -174,6 +201,7 @@ export function ProofSessionControls() {
           </button>
         )}
         <span
+          className="proof-session-bar__status"
           role="status"
           aria-live="polite"
           style={{
@@ -203,21 +231,23 @@ export function ProofSessionControls() {
             {p.retrySave}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'inherit',
-            fontSize: '0.85rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            textDecoration: 'underline',
-          }}
-        >
-          {session.submitted ? p.modalTitle(count) : p.review}
-        </button>
+        {showReviewButton && (
+          <button
+            type="button"
+            className="proof-session-bar__review"
+            onClick={() => setOpen(true)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'inherit',
+              fontWeight: 600,
+              cursor: 'pointer',
+              textDecoration: 'underline',
+            }}
+          >
+            {session.submitted ? p.modalTitle(count) : p.review}
+          </button>
+        )}
       </div>
 
       {open && (
@@ -290,8 +320,67 @@ export function ProofSessionControls() {
               {session.submitted ? p.submitted : count === 0 ? p.empty : p.confirmSubmit(count)}
             </p>
 
+            {(session.collaborative || needsEditCount > 0) && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '0.5rem 1rem',
+                  fontSize: '0.8rem',
+                  opacity: 0.85,
+                  marginBottom: '1rem',
+                  padding: '0.6rem 0.75rem',
+                  borderRadius: 'var(--radius-sm, 6px)',
+                  background: 'var(--bg-card-hover)',
+                }}
+              >
+                <span>{p.statInBook(count)}</span>
+                {session.collaborative &&
+                  !session.allowOpenGuests &&
+                  session.reviewers.length >= 2 && <span>{agreedLabel}</span>}
+                {needsEditCount > 0 && <span>{p.statNeedsEdit(needsEditCount)}</span>}
+              </div>
+            )}
+
+            {session.collaborative &&
+              session.allowSubmit &&
+              !session.submitted &&
+              !session.allowOpenGuests &&
+              session.reviewers.length >= 2 && (
+                <div
+                  style={{
+                    marginBottom: '1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <p style={{ margin: 0, fontSize: '0.8rem', opacity: 0.8 }}>
+                    {session.reviewers
+                      .map((r) => `${r}: ${reviewerVoteCounts?.get(r) ?? 0}`)
+                      .join(' · ')}
+                  </p>
+                  {unvotedReviewers.length > 0 && (
+                    <p
+                      role="status"
+                      style={{
+                        margin: 0,
+                        fontSize: '0.82rem',
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: 'var(--radius-sm, 6px)',
+                        border:
+                          '1px solid color-mix(in srgb, var(--warning, #d97706) 55%, transparent)',
+                        background: 'color-mix(in srgb, var(--warning, #d97706) 14%, transparent)',
+                      }}
+                    >
+                      {p.submitUnvotedWarning(unvotedReviewers.join(', '))}
+                    </p>
+                  )}
+                </div>
+              )}
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {!session.submitted && (
+              {!session.submitted && session.allowSubmit && (
                 <button
                   type="button"
                   onClick={handleSubmit}

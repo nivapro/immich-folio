@@ -14,7 +14,9 @@
 import { getConfig, albumSlug, normalizeSlug, type AppConfig, type SubpageConfig } from './config';
 import { cache } from './cache';
 import { compareByCaptureTime, sortAlbumAssets, DEFAULT_ALBUM_SORT } from './albumSort';
+import { demoStreamAsset, getDemoAlbum, getDemoAlbums, getDemoAsset, isDemoMode } from './demoData';
 import { ImmichUnavailableError, isTimeout, requestJson } from './immichTransport';
+import type { ProofSession } from './proofSessions';
 import {
   MISSING,
   type Missing,
@@ -58,6 +60,8 @@ export interface ImmichAsset {
   width?: number | null;
   height?: number | null;
   fileCreatedAt: string;
+  /** Server-side upload/creation timestamp in Immich (fallback when proof session has no uploadedAt entry). */
+  createdAt?: string;
   /** Capture time in the photographer's local zone — Immich's timeline sort key. */
   localDateTime?: string;
   exifInfo?: ImmichExifInfo;
@@ -130,6 +134,16 @@ function allowlistKey(config: AppConfig): string {
   return [...config.albums].sort().join(',');
 }
 
+/** Safe Immich identifier (UUID or alphanumeric/dash/underscore test ID); blocks `..`, `/`, `?`, `#`, `%`. */
+const SAFE_IMMICH_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function assertSafeImmichId(id: string): string {
+  if (!SAFE_IMMICH_ID.test(id)) {
+    throw new Error(`Invalid Immich identifier: ${id.slice(0, 32)}`);
+  }
+  return id;
+}
+
 /**
  * The Immich path for an asset's bytes. `edited=true` is only added when the
  * edit is wanted, so a photo that is not edited is requested exactly as it
@@ -140,7 +154,7 @@ export function assetBinaryPath(
   size: ImageSize | 'fullsize',
   edited = false,
 ): string {
-  const id = encodeURIComponent(assetId);
+  const id = encodeURIComponent(assertSafeImmichId(assetId));
   if (size === 'original') return `/assets/${id}/original${edited ? '?edited=true' : ''}`;
   return `/assets/${id}/thumbnail?size=${size}${edited ? '&edited=true' : ''}`;
 }
@@ -173,6 +187,7 @@ class ImmichClient {
    * server as disconnected without a single line in the log (#507).
    */
   private hasCredentials(config: AppConfig): boolean {
+    if (isDemoMode()) return true;
     const { apiUrl, apiKey } = config.immich;
     return !!apiUrl && !!apiKey;
   }
@@ -210,6 +225,7 @@ class ImmichClient {
    * deployment rather than about HTTP.
    */
   private async request<T>(endpoint: string, body?: unknown): Promise<T | null> {
+    if (isDemoMode()) return null;
     const config = this.config;
     if (!this.hasCredentials(config)) {
       this.warnNoCredentials(endpoint);
@@ -239,6 +255,8 @@ class ImmichClient {
     contentRange: string | null;
     status: 200 | 206;
   } | null> {
+    if (isDemoMode()) return null;
+    if (!SAFE_IMMICH_ID.test(assetId)) return null;
     const config = this.config;
     if (!this.hasCredentials(config)) return null;
 
@@ -320,8 +338,59 @@ class ImmichClient {
     assetId: string,
     size: ImageSize = 'preview',
     edited = false,
+    signal?: AbortSignal,
   ): Promise<{ stream: ReadableStream; contentType: string; contentLength: string | null } | null> {
-    return this.streamBinary(assetId, assetBinaryPath(assetId, size, edited), 'follow');
+    if (isDemoMode()) return demoStreamAsset(assetId);
+    if (!SAFE_IMMICH_ID.test(assetId)) return null;
+    return this.streamBinary(assetId, assetBinaryPath(assetId, size, edited), 'follow', signal);
+  }
+
+  /**
+   * Ranged read against an asset's original file (`/assets/:id/original`),
+   * used to inspect MP4 `moov` boxes for timed GPS tracks (`gpmd`/`camm`/`rtmd`)
+   * before starting a video download or ZIP archive entry (F-22).
+   */
+  async streamOriginalRange(
+    assetId: string,
+    rangeHeader: string,
+  ): Promise<{
+    stream: ReadableStream<Uint8Array>;
+    contentLength: string | null;
+    contentRange: string | null;
+    status: 200 | 206;
+  } | null> {
+    if (isDemoMode()) return null;
+    if (!SAFE_IMMICH_ID.test(assetId)) return null;
+    const config = this.config;
+    if (!this.hasCredentials(config)) return null;
+
+    const url = `${config.immich.apiUrl}/assets/${encodeURIComponent(assetId)}/original`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), config.immichTimeoutMs);
+    try {
+      const res = await fetch(url, {
+        headers: {
+          'x-api-key': config.immich.apiKey,
+          Range: rangeHeader,
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        return null;
+      }
+      if (!res.body) return null;
+      return {
+        stream: res.body as ReadableStream<Uint8Array>,
+        contentLength: res.headers.get('content-length'),
+        contentRange: res.headers.get('content-range'),
+        status: res.status === 206 ? 206 : 200,
+      };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -343,14 +412,23 @@ class ImmichClient {
   async streamFullsize(
     assetId: string,
     edited = false,
+    signal?: AbortSignal,
   ): Promise<{ stream: ReadableStream; contentType: string; contentLength: string | null } | null> {
-    return this.streamBinary(assetId, assetBinaryPath(assetId, 'fullsize', edited), 'manual');
+    if (isDemoMode()) return demoStreamAsset(assetId);
+    if (!SAFE_IMMICH_ID.test(assetId)) return null;
+    return this.streamBinary(
+      assetId,
+      assetBinaryPath(assetId, 'fullsize', edited),
+      'manual',
+      signal,
+    );
   }
 
   private async streamBinary(
     assetId: string,
     endpoint: string,
     redirect: 'follow' | 'manual',
+    callerSignal?: AbortSignal,
   ): Promise<{ stream: ReadableStream; contentType: string; contentLength: string | null } | null> {
     const config = this.config;
     if (!this.hasCredentials(config)) return null;
@@ -361,6 +439,11 @@ class ImmichClient {
     // photo is legitimately slow to transfer and must not be capped.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), config.immichTimeoutMs);
+    const onCallerAbort = () => controller.abort();
+    if (callerSignal) {
+      if (callerSignal.aborted) controller.abort();
+      else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
 
     try {
       const res = await fetch(url, {
@@ -420,6 +503,7 @@ class ImmichClient {
       );
     } finally {
       clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', onCallerAbort);
     }
   }
 
@@ -462,11 +546,12 @@ class ImmichClient {
    * cached entry, shared by every caller.
    */
   private withOverrides(album: ImmichAlbum, config: AppConfig): ImmichAlbum {
-    const name = config.albumOverrides[album.id] ?? album.albumName;
-    const description = config.albumDescriptions[album.id] ?? album.description ?? '';
+    const settings = config.albumSettings[album.id];
+    const name = settings?.name ?? album.albumName;
+    const description = settings?.description ?? album.description ?? '';
     // A custom slug wins over the one derived from the title; it is what makes
     // an unlisted album's link hard to guess.
-    const slug = config.albumSlugs?.[album.id] ?? albumSlug(name, album.id);
+    const slug = settings?.slug ?? albumSlug(name, album.id);
     return { ...album, albumName: name, description, slug };
   }
 
@@ -484,6 +569,9 @@ class ImmichClient {
 
   /** Immich's album list, cached as sent. */
   private async loadAlbumList(forceFresh: boolean, config: AppConfig): Promise<ImmichAlbum[]> {
+    if (isDemoMode()) {
+      return getDemoAlbums();
+    }
     const cacheKey = 'albums-list';
     // forceFresh only skips the read below; it must not delete the entry
     // outright. Deleting first meant a request that then failed left every
@@ -574,9 +662,8 @@ class ImmichClient {
     const config = this.config;
     // The API returns albums in its own order; gallery.yaml order wins.
     const orderIdx = new Map(config.standaloneAlbums.map((id, i) => [id, i]));
-    const hidden = includeHidden ? null : new Set(config.hiddenAlbums);
     return albums
-      .filter((a) => orderIdx.has(a.id) && !hidden?.has(a.id))
+      .filter((a) => orderIdx.has(a.id) && (includeHidden || !config.albumSettings[a.id]?.hidden))
       .sort((a, b) => orderIdx.get(a.id)! - orderIdx.get(b.id)!);
   }
 
@@ -649,6 +736,9 @@ class ImmichClient {
    * blank even though the images themselves load.
    */
   private async fetchAlbumAssets(albumId: string): Promise<ImmichAsset[]> {
+    if (isDemoMode()) {
+      return getDemoAlbum(albumId)?.assets ?? [];
+    }
     const PAGE_SIZE = 1000; // Immich rejects size > 1000 with a validation error
     const MAX_PAGES = 100; // Backstop against a malformed cursor/nextPage looping forever
     const assets: ImmichAsset[] = [];
@@ -738,7 +828,8 @@ class ImmichClient {
    */
   private withSort(album: ImmichAlbum): ImmichAlbum {
     const config = this.config;
-    const mode = config.albumSortModes[album.id] ?? DEFAULT_ALBUM_SORT;
+    const settings = config.albumSettings[album.id];
+    const mode = settings?.sort ?? DEFAULT_ALBUM_SORT;
     return {
       // Titles and descriptions the same way, for the same reason: the cache
       // holds the album as Immich has it, so a gallery.yaml override takes
@@ -747,7 +838,7 @@ class ImmichClient {
       assets: sortAlbumAssets(album.assets, {
         mode,
         immichOrder: album.order,
-        manualOrder: config.albumManualOrders[album.id],
+        manualOrder: settings?.manualOrder,
       }),
     };
   }
@@ -765,9 +856,79 @@ class ImmichClient {
    * this only after resolving a valid, unexpired session token, and pass that
    * session's own album ID — never one taken from the request.
    */
-  async getProofingAlbum(albumId: string): Promise<ImmichAlbum | null> {
-    const album = await this.loadAlbum(albumId, false, true);
+  async getProofingAlbum(albumId: string, forceFresh = false): Promise<ImmichAlbum | null> {
+    const album = await this.loadAlbum(albumId, forceFresh, true);
     return album ? this.withSort(album) : null;
+  }
+
+  /**
+   * Drop an album's cached metadata/assets so subsequent reads immediately fetch
+   * newly uploaded photos from Immich.
+   */
+  invalidateProofingAlbum(albumId: string): void {
+    cache.delete(`album-${albumId}`);
+  }
+
+  /**
+   * Load the merged album view for a proofing session: the photographer's
+   * primary album plus any attached contributor albums.
+   *
+   * Primary album assets always come first and win on duplicate IDs; assets
+   * contributed from extra albums record their contributor `label` in
+   * `sourceByAssetId`.
+   */
+  async getProofingSessionAlbum(
+    session: Pick<ProofSession, 'albumId' | 'contributorAlbums'>,
+    forceFresh = false,
+  ): Promise<{ album: ImmichAlbum; sourceByAssetId: Map<string, string> } | null> {
+    const contributors = session.contributorAlbums ?? [];
+    if (contributors.length === 0) {
+      const primary = await this.getProofingAlbum(session.albumId, forceFresh);
+      return primary ? { album: primary, sourceByAssetId: new Map() } : null;
+    }
+
+    const extraIds = Array.from(
+      new Set(contributors.map((c) => c.albumId).filter((id) => id !== session.albumId)),
+    );
+    const [primary, ...extras] = await Promise.all([
+      this.getProofingAlbum(session.albumId, forceFresh),
+      ...extraIds.map((id) => this.getProofingAlbum(id, forceFresh).catch(() => null)),
+    ]);
+
+    if (!primary) return null;
+
+    const labelByAlbumId = new Map(contributors.map((c) => [c.albumId, c.label]));
+    const sourceByAssetId = new Map<string, string>();
+    const seen = new Set<string>();
+    const mergedAssets: ImmichAsset[] = [];
+
+    for (const asset of primary.assets) {
+      if (asset.type !== 'IMAGE' && asset.type !== 'VIDEO') continue;
+      if (seen.has(asset.id)) continue;
+      seen.add(asset.id);
+      mergedAssets.push(asset);
+    }
+
+    extraIds.forEach((albumId, idx) => {
+      const extra = extras[idx];
+      if (!extra) return;
+      const label = labelByAlbumId.get(albumId);
+      for (const asset of extra.assets) {
+        if (asset.type !== 'IMAGE' && asset.type !== 'VIDEO') continue;
+        if (seen.has(asset.id)) continue;
+        seen.add(asset.id);
+        mergedAssets.push(asset);
+        if (label) sourceByAssetId.set(asset.id, label);
+      }
+    });
+
+    const mergedAlbum: ImmichAlbum = {
+      ...primary,
+      assets: mergedAssets,
+      assetCount: mergedAssets.length,
+    };
+
+    return { album: this.withSort(mergedAlbum), sourceByAssetId };
   }
 
   /** The cached load. Always yields the canonical Immich order; see withSort(). */
@@ -781,6 +942,10 @@ class ImmichClient {
     if (!bypassAllowlist && !this.config.albums.includes(albumId)) {
       console.warn(`[Immich] Album ${albumId} is not in LIGHTBOX_ALBUMS`);
       return null;
+    }
+
+    if (isDemoMode()) {
+      return getDemoAlbum(albumId);
     }
 
     const cacheKey = `album-${albumId}`;
@@ -915,6 +1080,10 @@ class ImmichClient {
    * Get asset info including EXIF data.
    */
   async getAssetInfo(assetId: string): Promise<ImmichAsset | null> {
+    if (isDemoMode()) {
+      return getDemoAsset(assetId);
+    }
+    if (!SAFE_IMMICH_ID.test(assetId)) return null;
     const cacheKey = `asset-${assetId}`;
     const cached = cache.get<ImmichAsset | Missing>(cacheKey);
     if (cached) return cached === MISSING ? null : (cached as ImmichAsset);
@@ -974,6 +1143,7 @@ class ImmichClient {
    * Check if the Immich server is reachable.
    */
   async ping(): Promise<boolean> {
+    if (isDemoMode()) return true;
     try {
       const res = await this.request<{ res: string }>('/server/ping');
       return !!res;

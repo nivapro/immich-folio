@@ -1,8 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { GET } from '../[id]/route';
 import { encodeAssetId } from '@/lib/tokens';
 import { immich, ImmichUnavailableError } from '@/lib/immich';
+import { diskImageCache } from '@/lib/diskCache';
+import { __resetMediaStreamsForTests } from '@/lib/mediaStreamGuard';
 
 const published = vi.hoisted(() => ({
   value: true,
@@ -14,6 +19,10 @@ vi.mock('@/lib/publishedAssets', () => ({
   isPublishedAsset: async (id: string) => {
     published.asked.push(id);
     return published.value;
+  },
+  checkAssetAccess: async (id: string) => {
+    published.asked.push(id);
+    return { allowed: published.value, isPublic: published.value && !published.sitePassword };
   },
 }));
 vi.mock('@/lib/admin/auth', () => ({
@@ -68,6 +77,7 @@ function call(token: string, query = '', headers?: Record<string, string>) {
 describe('GET /api/image/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetMediaStreamsForTests();
     published.value = true;
     published.admin = false;
     published.sitePassword = undefined;
@@ -261,6 +271,140 @@ describe('GET /api/image/[id]', () => {
       expect(notModified.status).toBe(304);
       expect(notModified.headers.get('Cache-Control')).toBe('private, no-store');
       expect(notModified.headers.get('Vary')).toBe('Cookie');
+    });
+  });
+
+  describe('Persistent disk image cache (#490)', () => {
+    let cacheDir: string;
+
+    beforeEach(async () => {
+      cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), 'folio-img-route-cache-'));
+      diskImageCache.configure({ dir: cacheDir, maxBytes: 1024 * 1024 });
+    });
+
+    afterEach(async () => {
+      await diskImageCache.flush();
+      diskImageCache.configure({ dir: undefined });
+      await fs.rm(cacheDir, { recursive: true, force: true });
+    });
+
+    it('serves subsequent requests from disk without calling Immich again', async () => {
+      const token = encodeAssetId(ASSET_ID);
+      mockStream.mockResolvedValue(fakeBody('image/jpeg'));
+
+      const first = await call(token, '?size=preview');
+      expect(first.status).toBe(200);
+      expect(first.headers.get('X-Folio-Cache')).toBe('MISS');
+      const firstBody = Buffer.from(await first.arrayBuffer());
+      await diskImageCache.flush();
+
+      const second = await call(token, '?size=preview');
+      expect(second.status).toBe(200);
+      expect(second.headers.get('X-Folio-Cache')).toBe('HIT');
+      expect(second.headers.get('Content-Type')).toBe('image/jpeg');
+      expect(Buffer.from(await second.arrayBuffer())).toEqual(firstBody);
+      expect(mockStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('still refuses an unpublished asset even after it was cached on disk', async () => {
+      const token = encodeAssetId(ASSET_ID);
+      mockStream.mockResolvedValue(fakeBody('image/jpeg'));
+      const first = await call(token, '?size=preview');
+      await first.arrayBuffer();
+      await diskImageCache.flush();
+
+      published.value = false;
+      const refused = await call(token, '?size=preview');
+      expect(refused.status).toBe(404);
+      expect(refused.headers.get('Cache-Control')).toBe('no-store');
+    });
+
+    it('keeps private, no-store and Vary: Cookie headers on a disk cache HIT when sitePassword is set', async () => {
+      published.sitePassword = 'secret';
+      const token = encodeAssetId(ASSET_ID);
+      mockStream.mockResolvedValue(fakeBody('image/webp'));
+
+      const miss = await call(token, '?size=thumbnail');
+      expect(miss.headers.get('X-Folio-Cache')).toBe('MISS');
+      await miss.arrayBuffer();
+      await diskImageCache.flush();
+
+      const hit = await call(token, '?size=thumbnail');
+      expect(hit.status).toBe(200);
+      expect(hit.headers.get('X-Folio-Cache')).toBe('HIT');
+      expect(hit.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(hit.headers.get('Vary')).toBe('Cookie');
+      expect(mockStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps thumbnail vs preview and distinct edit markers in separate cache entries', async () => {
+      const token = encodeAssetId(ASSET_ID);
+      mockStream
+        .mockResolvedValueOnce(fakeBody('image/webp'))
+        .mockResolvedValueOnce(fakeBody('image/jpeg'))
+        .mockResolvedValueOnce(fakeBody('image/png'));
+
+      const rThumb = await call(token, '?size=thumbnail');
+      await rThumb.arrayBuffer();
+      const rPrev = await call(token, '?size=preview');
+      await rPrev.arrayBuffer();
+      const rEdited = await call(token, '?size=preview&e=mf3k2abc');
+      await rEdited.arrayBuffer();
+      await diskImageCache.flush();
+
+      expect(rThumb.headers.get('X-Folio-Cache')).toBe('MISS');
+      expect(rPrev.headers.get('X-Folio-Cache')).toBe('MISS');
+      expect(rEdited.headers.get('X-Folio-Cache')).toBe('MISS');
+      expect(mockStream).toHaveBeenCalledTimes(3);
+
+      const hPrev = await call(token, '?size=preview');
+      const hEdited = await call(token, '?size=preview&e=mf3k2abc');
+      expect(hPrev.headers.get('X-Folio-Cache')).toBe('HIT');
+      expect(hPrev.headers.get('Content-Type')).toBe('image/jpeg');
+      expect(hEdited.headers.get('X-Folio-Cache')).toBe('HIT');
+      expect(hEdited.headers.get('Content-Type')).toBe('image/png');
+    });
+
+    it('sanitizes invalid ?v= query values and keys disk cache only by server IMAGE_CACHE_VERSION', async () => {
+      const token = encodeAssetId(ASSET_ID);
+      mockStream.mockImplementation(async () => fakeBody('image/jpeg'));
+
+      for (const q of [
+        '?size=preview&v=%F0%9F%98%80',
+        '?size=preview&v=a%0d%0ab',
+        '?size=preview&v=%22',
+      ]) {
+        const res = await call(token, q);
+        expect(res.status).toBe(200);
+        await res.arrayBuffer();
+        await diskImageCache.flush();
+        expect(res.headers.get('ETag')).toBe(`W/"${token}-preview-s1"`);
+      }
+
+      const r1 = await call(token, '?size=preview&v=1');
+      await r1.arrayBuffer();
+      const r2 = await call(token, '?size=preview&v=2');
+      await r2.arrayBuffer();
+      expect(r1.headers.get('X-Folio-Cache')).toBe('HIT');
+      expect(r2.headers.get('X-Folio-Cache')).toBe('HIT');
+      expect(mockStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('never persists unpublished admin previews to the disk cache', async () => {
+      published.value = false;
+      published.admin = true;
+      const token = encodeAssetId(ASSET_ID);
+      mockStream.mockImplementation(async () => fakeBody('image/jpeg'));
+
+      const first = await call(token, '?size=preview');
+      expect(first.status).toBe(200);
+      await first.arrayBuffer();
+      await diskImageCache.flush();
+
+      const second = await call(token, '?size=preview');
+      expect(second.status).toBe(200);
+      expect(second.headers.get('X-Folio-Cache')).not.toBe('HIT');
+      expect(mockStream).toHaveBeenCalledTimes(2);
     });
   });
 });

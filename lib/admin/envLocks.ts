@@ -16,6 +16,7 @@ export const ENV_LOCKS = {
   sitePassword: 'SITE_PASSWORD',
   'contact.notifyUrl': 'CONTACT_NOTIFY_URL',
   'mapTiles.apiKey': 'CARTO_API_KEY',
+  'proofing.allowGuestUploads': 'PROOFING_ALLOW_GUEST_UPLOADS',
 } as const;
 
 export type EnvLockedKey = keyof typeof ENV_LOCKS;
@@ -29,7 +30,12 @@ export function resolveEnvLocks(env: object): EnvLocks {
   const locks: EnvLocks = {};
   for (const [path, name] of Object.entries(ENV_LOCKS) as [EnvLockedKey, string][]) {
     const value = source[name];
-    if (typeof value === 'string' && value.trim() !== '') locks[path] = name;
+    if ((typeof value === 'string' && value.trim() !== '') || typeof value === 'boolean') {
+      locks[path] = name;
+    }
+  }
+  if (typeof source.MAP_TILE_API_KEY === 'string' && source.MAP_TILE_API_KEY.trim() !== '') {
+    locks['mapTiles.apiKey'] = 'MAP_TILE_API_KEY';
   }
   return locks;
 }

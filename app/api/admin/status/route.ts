@@ -3,48 +3,46 @@ import { withAdmin } from '@/lib/admin/withAdmin';
 import { immich } from '@/lib/immich';
 import { getConfig } from '@/lib/config';
 import { cache } from '@/lib/cache';
+import { diskImageCache } from '@/lib/diskCache';
+import { getPrewarmStatus } from '@/lib/diskCachePrewarm';
 import { listBackups, readGalleryYaml, readSettingsYaml } from '@/lib/admin/yaml-service';
 import { getUpdateStatus } from '@/lib/updateCheck';
 
 export const GET = withAdmin(async () => {
-  // 1. Immich Connection Status
-  let immichOk = false;
-  try {
-    immichOk = await immich.ping();
-  } catch (err) {
-    console.error('[Admin API] Immich ping failed:', err);
-  }
+  const [
+    immichOk,
+    galleryResult,
+    settingsValid,
+    galleryBackups,
+    settingsBackups,
+    update,
+    diskStats,
+  ] = await Promise.all([
+    immich.ping().catch((err) => {
+      console.error('[Admin API] Immich ping failed:', err);
+      return false;
+    }),
+    readGalleryYaml()
+      .then((gallery) => ({ galleryValid: !!gallery, galleryMissing: !gallery }))
+      .catch((err) => {
+        console.error('[Admin API] Gallery YAML parse failed:', err);
+        return { galleryValid: false, galleryMissing: false };
+      }),
+    readSettingsYaml()
+      .then(() => true)
+      .catch((err) => {
+        console.error('[Admin API] Settings YAML parse failed:', err);
+        return false;
+      }),
+    listBackups('gallery.yaml'),
+    listBackups('settings.yaml'),
+    // Answered from a day-long cache and never throws, so a blocked or offline
+    // instance still gets the rest of its status.
+    getUpdateStatus(),
+    diskImageCache.stats(),
+  ]);
 
-  // 2. Config Health Check
-  let galleryValid = false;
-  let galleryMissing = false;
-  // settings.yaml is optional — getConfig() falls back to defaults when it is
-  // absent, so a missing file is a valid installation, not a fault. Only a file
-  // that exists and cannot be parsed counts as degraded: readSettingsYaml()
-  // returns null for ENOENT and rethrows everything else.
-  let settingsValid = true;
-
-  try {
-    const gallery = await readGalleryYaml();
-    galleryValid = !!gallery;
-    // A file that was never created is a pending setup step, not a corrupt
-    // config. Reporting both as "invalid" told a fresh deployment its config
-    // was broken and offered a backup restore as the cure (#507).
-    galleryMissing = !gallery;
-  } catch (err) {
-    console.error('[Admin API] Gallery YAML parse failed:', err);
-  }
-
-  try {
-    await readSettingsYaml();
-  } catch (err) {
-    console.error('[Admin API] Settings YAML parse failed:', err);
-    settingsValid = false;
-  }
-
-  // 3. Backup Info
-  const galleryBackups = await listBackups('gallery.yaml');
-  const settingsBackups = await listBackups('settings.yaml');
+  const { galleryValid, galleryMissing } = galleryResult;
   const backupCount = galleryBackups.length + settingsBackups.length;
 
   // Find timestamp of the latest backup
@@ -62,10 +60,6 @@ export const GET = withAdmin(async () => {
 
   const config = getConfig();
 
-  // Answered from a day-long cache and never throws, so a blocked or offline
-  // instance still gets the rest of its status.
-  const update = await getUpdateStatus();
-
   return NextResponse.json({
     immich: {
       status: immichOk ? 'connected' : 'disconnected',
@@ -82,6 +76,8 @@ export const GET = withAdmin(async () => {
     },
     cache: {
       size: cache.size,
+      disk: diskStats,
+      prewarm: getPrewarmStatus(),
     },
     backups: {
       count: backupCount,

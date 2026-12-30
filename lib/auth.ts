@@ -8,10 +8,11 @@
  */
 
 import crypto from 'crypto';
-import { getConfig, SubpageConfig } from './config';
+import { getConfig, getConfigOrNull, SubpageConfig } from './config';
+import { env } from './env';
 // From the pure schema module, not the config barrel: tests that stub out
 // '@/lib/config' wholesale would otherwise lose this helper.
-import { normalizeSlug, resolveZoom } from './config/schema';
+import { normalizeSlug, resolveDownload, resolveZoom } from './config/schema';
 import { verifyScrypt, generateScryptHash, isScryptHash, burnScrypt } from './password';
 
 const TOKEN_EXPIRY_HOURS = 24;
@@ -41,16 +42,15 @@ export const SITE_AUTH_KEY = 'site';
 const SITE_TOKEN_KEY = '__site__';
 
 /**
- * The key that actually gets signed. The site gate is remapped (see above), and
- * a content page is prefixed: a page and a subpage or journal entry of the same
- * slug and password would otherwise sign identical tokens, and a visitor could
- * copy one cookie's value into the other's name. `page:` cannot be a slug —
- * isValidSlug() rejects the colon.
+ * Domain-separated key for HMAC signing. Every gate type carries its own
+ * explicit type prefix separated by `\0`, so a subpage, album, journal entry,
+ * content page, and site gate can never produce colliding tokens even with
+ * identical slugs and passwords.
  */
 function tokenKey(key: string, type: ProtectedType): string {
-  if (type === 'site') return SITE_TOKEN_KEY;
-  if (type === 'page') return `page:${key}`;
-  return key;
+  if (type === 'site') return `site\0${SITE_TOKEN_KEY}`;
+  const normalized = type === 'subpage' ? normalizeSlug(key) : key;
+  return `${type}\0${normalized}`;
 }
 
 const TYPE_LABELS: Record<ProtectedType, string> = {
@@ -82,13 +82,14 @@ function hmac(data: string): string {
  * token simply ignores.
  */
 function authToken(key: string, passwordSecret: string, expiresAt: number): string {
-  return `${expiresAt}.${hmac(`${key}:${passwordSecret}:${expiresAt}`)}`;
+  return `${expiresAt}.${hmac(`${key}\0${passwordSecret}\0${expiresAt}`)}`;
 }
 
 import nodeFs from 'fs';
 import { parseFrontmatter } from './journal';
 import { resolveJournalFilePath } from './admin/journal-service';
 import { readPageSync } from './admin/pages-service';
+import type { ProofSession } from './proofSessions';
 
 function cookieName(key: string, type: ProtectedType): string {
   if (type === 'subpage') return `lb_auth_${key}`;
@@ -176,6 +177,30 @@ export function isAlbumZoomReachable(
 }
 
 /**
+ * Whether this visitor may download originals from `albumId` (#475): there is
+ * an enabled, authenticated route to the album where `download: true` is opted
+ * in. Mirrors `isAlbumZoomReachable()` so a `download: true` on a locked or
+ * disabled subpage never enables downloads through an open route.
+ */
+export function isAlbumDownloadReachable(
+  albumId: string,
+  getCookie: (name: string) => string | undefined,
+): boolean {
+  if (!isAuthenticated(albumId, getCookie, 'album')) return false;
+
+  const config = getConfig();
+  if (config.standaloneAlbums?.includes(albumId) && resolveDownload(config, albumId)) return true;
+
+  return config.subpages.some(
+    (sp) =>
+      sp.enabled !== false &&
+      sp.albumIds.includes(albumId) &&
+      resolveDownload(config, albumId, sp) &&
+      isAuthenticated(sp.slug, getCookie, 'subpage'),
+  );
+}
+
+/**
  * The albums this visitor may see the photographs of: every album without a
  * password of its own, plus the ones already unlocked.
  *
@@ -212,7 +237,7 @@ function findPassword(key: string, type: ProtectedType): string | undefined {
     return config.subpages.find((sp) => sp.slug === wanted)?.password;
   }
   if (type === 'album') {
-    return config.albumPasswords[key];
+    return config.albumSettings[key]?.password;
   }
   if (type === 'journal') {
     try {
@@ -237,23 +262,71 @@ export function isProtected(key: string, type: ProtectedType = 'subpage'): boole
   return !!findPassword(key, type);
 }
 
+/** Parse RFC 7239 `Forwarded` header `proto=` values in chain order. */
+function forwardedProtos(header: string): string[] {
+  const protos: string[] = [];
+  for (const entry of header.split(',')) {
+    const match = /(?:^|;)\s*proto="?([a-z]+)"?/i.exec(entry);
+    if (match) protos.push(match[1].toLowerCase());
+  }
+  return protos;
+}
+
+/** True for loopback / private LAN addresses where local HTTP access is expected. */
+function isLocalHttpHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return (
+    h === 'localhost' ||
+    h === '::1' ||
+    h.startsWith('127.') ||
+    h.startsWith('10.') ||
+    h.startsWith('192.168.') ||
+    /^172\.(?:1[6-9]|2\d|3[0-1])\./.test(h)
+  );
+}
+
 /**
  * Whether the visitor reached us over HTTPS — decides the `Secure` cookie flag.
  *
- * This used to be `NODE_ENV === 'production'`, which is always true in the
- * Docker image. A browser silently drops a `Secure` cookie set over plain HTTP,
- * so a deployment at `http://host:7211` accepted the password and then answered
- * every following request with 401 (#664).
- *
- * `X-Forwarded-Proto` is trusted without `TRUSTED_PROXY_HOPS`: a visitor who
- * forges it only changes the flag on their own cookie, in their own browser.
- * A proxy that omits it costs an HTTPS site the flag, which the HSTS header on
- * every page makes close to moot — the browser never asks over HTTP again.
+ * When `TRUSTED_PROXY_HOPS > 0`, reads `X-Forwarded-Proto` (or RFC 7239
+ * `Forwarded`) from the *right* at the configured hop index, mirroring
+ * `getClientIp()` so a client-supplied leftmost entry cannot strip or forge
+ * the scheme behind multi-hop proxies. Falls back to `config.siteUrl` (`https://`)
+ * for non-LAN hosts when a proxy strips forwarding headers altogether.
  */
 export function isHttpsRequest(request: Request): boolean {
-  const forwarded = request.headers.get('x-forwarded-proto');
-  if (forwarded) return forwarded.split(',')[0].trim().toLowerCase() === 'https';
-  return new URL(request.url).protocol === 'https:';
+  const hops = env.TRUSTED_PROXY_HOPS;
+  const xfp = request.headers.get('x-forwarded-proto');
+  if (xfp) {
+    const chain = xfp
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (chain.length > 0) {
+      const idx = hops > 0 ? Math.max(0, chain.length - hops) : 0;
+      return chain[idx] === 'https';
+    }
+  }
+  const forwarded = request.headers.get('forwarded');
+  if (forwarded) {
+    const chain = forwardedProtos(forwarded);
+    if (chain.length > 0) {
+      const idx = hops > 0 ? Math.max(0, chain.length - hops) : 0;
+      return chain[idx] === 'https';
+    }
+  }
+  try {
+    const url = new URL(request.url);
+    if (url.protocol === 'https:') return true;
+    const hostHeader = (request.headers.get('host') ?? url.hostname).split(':')[0];
+    if (!isLocalHttpHost(hostHeader)) {
+      const siteUrl = getConfigOrNull?.()?.siteUrl;
+      if (siteUrl?.startsWith('https://')) return true;
+    }
+  } catch {
+    // Unparsable synthetic request URL.
+  }
+  return false;
 }
 
 /**
@@ -405,6 +478,12 @@ function readCookieHeader(header: string, name: string): string | undefined {
   return undefined;
 }
 
+/** Build a cookie-getter closure from a standard `Request`'s `Cookie:` header. */
+export function requestCookieGetter(request: Request): (name: string) => string | undefined {
+  const header = request.headers.get('cookie') ?? '';
+  return (name: string) => readCookieHeader(header, name);
+}
+
 /**
  * Route-handler guard. Returns a 401 to send back, or null to carry on.
  *
@@ -413,8 +492,7 @@ function readCookieHeader(header: string, name: string): string | undefined {
  * photo to anyone holding an asset URL.
  */
 export function siteLockResponse(request: Request): Response | null {
-  const header = request.headers.get('cookie') ?? '';
-  if (isSiteUnlocked((name) => readCookieHeader(header, name))) return null;
+  if (isSiteUnlocked(requestCookieGetter(request))) return null;
 
   return Response.json(
     { error: 'Site is password-protected' },
@@ -423,4 +501,146 @@ export function siteLockResponse(request: Request): Response | null {
     // own dialog for an image request.
     { status: 401, headers: { 'Cache-Control': 'no-store' } },
   );
+}
+
+/* ── Collaborative proofing reviewer cookies ────────────────────
+ *
+ * Uses the same zero-DB HMAC cookie mechanism for private proofing sessions
+ * that configure reviewer identities and/or a session PIN.
+ * Cookie name uses the non-secret `session.id` (never the link token).
+ */
+
+const PROOF_COOKIE_EXPIRY_DAYS = 7;
+
+export function proofReviewerCookieName(sessionId: string): string {
+  return `lb_proof_${sessionId}`;
+}
+
+function proofSignature(
+  sessionId: string,
+  reviewer: string,
+  passwordHash: string,
+  expiresAt: number,
+): string {
+  return hmac(`proof\0${sessionId}\0${reviewer}\0${passwordHash}\0${expiresAt}`);
+}
+
+type ProofAuthSession = Pick<
+  ProofSession,
+  'id' | 'clientName' | 'reviewers' | 'passwordHash' | 'allowOpenGuests'
+>;
+
+/**
+ * Validate a proofing reviewer selection and optional session PIN/password,
+ * returning a signed HttpOnly Set-Cookie header and canonical reviewer name.
+ */
+export async function authenticateProofReviewer(
+  session: ProofAuthSession,
+  reviewer: string | undefined,
+  password: string | undefined,
+  secure = true,
+): Promise<{ cookie: string; reviewer: string } | null> {
+  const configured = session.reviewers ?? [];
+  let resolvedReviewer: string | null = null;
+
+  if (configured.length > 0) {
+    const wanted = reviewer?.trim().toLowerCase();
+    if (wanted) {
+      resolvedReviewer = configured.find((r) => r.toLowerCase() === wanted) ?? null;
+      if (!resolvedReviewer && session.allowOpenGuests === true) {
+        resolvedReviewer = reviewer!.trim().slice(0, 40);
+      }
+    }
+  } else if (session.allowOpenGuests === true) {
+    const trimmed = reviewer?.trim();
+    if (trimmed) resolvedReviewer = trimmed.slice(0, 40);
+  } else {
+    resolvedReviewer = session.clientName;
+  }
+
+  if (session.passwordHash) {
+    if (!resolvedReviewer || !password) {
+      await burnScrypt(password ?? '');
+      return null;
+    }
+    const valid = await verifyScrypt(password, session.passwordHash);
+    if (!valid) return null;
+  } else if (!resolvedReviewer) {
+    await burnScrypt(password ?? '');
+    return null;
+  }
+
+  const maxAge = PROOF_COOKIE_EXPIRY_DAYS * 24 * 60 * 60;
+  const expiresAt = Date.now() + maxAge * 1000;
+  const encodedReviewer = Buffer.from(resolvedReviewer, 'utf8').toString('base64url');
+  const sig = proofSignature(session.id, resolvedReviewer, session.passwordHash ?? '', expiresAt);
+  const secureFlag = secure ? '; Secure' : '';
+  const cookie = `${proofReviewerCookieName(session.id)}=${expiresAt}.${encodedReviewer}.${sig}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Strict${secureFlag}`;
+
+  return { cookie, reviewer: resolvedReviewer };
+}
+
+/** Expire the proofing reviewer cookie immediately (used when switching reviewers). */
+export function clearProofReviewerCookie(sessionId: string, secure = true): string {
+  const secureFlag = secure ? '; Secure' : '';
+  return `${proofReviewerCookieName(sessionId)}=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict${secureFlag}`;
+}
+
+/**
+ * Verify the active reviewer cookie for a proofing session.
+ * Returns `session.clientName` directly when the session has neither
+ * configured reviewers nor a password gate.
+ */
+export function getProofReviewer(
+  session: ProofAuthSession,
+  getCookie: (name: string) => string | undefined,
+): string | null {
+  const configured = session.reviewers ?? [];
+  const needsGate =
+    configured.length > 0 || Boolean(session.allowOpenGuests) || Boolean(session.passwordHash);
+  if (!needsGate) return session.clientName;
+
+  const cookie = getCookie(proofReviewerCookieName(session.id));
+  if (!cookie) return null;
+
+  const parts = cookie.split('.');
+  if (parts.length !== 3) return null;
+  const [expStr, encodedReviewer, sigHex] = parts;
+
+  const expiresAt = Number(expStr);
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
+
+  let reviewer: string;
+  try {
+    reviewer = Buffer.from(encodedReviewer, 'base64url').toString('utf8');
+  } catch {
+    return null;
+  }
+  if (!reviewer) return null;
+
+  if (session.allowOpenGuests === true) {
+    if (reviewer.length > 40) return null;
+  } else if (configured.length > 0) {
+    if (!configured.includes(reviewer)) return null;
+  } else if (reviewer !== session.clientName) {
+    return null;
+  }
+
+  const expected = proofSignature(session.id, reviewer, session.passwordHash ?? '', expiresAt);
+  try {
+    const a = Buffer.from(sigHex, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length) return null;
+    return crypto.timingSafeEqual(a, b) ? reviewer : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getProofReviewerFromRequest(
+  session: ProofAuthSession,
+  request: Request,
+): string | null {
+  const header = request.headers.get('cookie') ?? '';
+  return getProofReviewer(session, (name) => readCookieHeader(header, name));
 }

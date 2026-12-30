@@ -27,6 +27,7 @@ import { useProofing } from '@/components/useProofing';
 import { ProofingProvider, ProofingModal, ProofSessionControls } from '@/components/ProofingLazy';
 import { useDictionary } from '@/components/I18nProvider';
 import { parsePhotoHash, parsePhotoQuery, buildPhotoQuery } from '@/lib/photoHash';
+import { parseKioskQuery, stripKioskQuery, type KioskConfig } from '@/lib/kiosk';
 import { justifiedTileStyle } from '@/lib/justifiedRow';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -58,6 +59,12 @@ export interface PhotoItem {
   zoomUrl?: string;
   zoomWidth?: number;
   zoomHeight?: number;
+  /** Label of the contributor album that supplied this asset in multi-album proofing. */
+  contributor?: string;
+  /** ISO upload timestamp used for "new since last visit" sorting in proofing/collect sessions. */
+  uploadedAt?: string;
+  /** Local capture timestamp (ISO, no TZ conversion) for day grouping/sorting in collect sessions. */
+  takenAt?: string;
 }
 
 interface PhotoGridProps {
@@ -104,6 +111,11 @@ interface PhotoGridProps {
    * keeps the selection on the server instead of in the browser.
    */
   proofSession?: ProofSessionInit;
+  /**
+   * Optional public base URL (Settings → SEO / `SITE_URL`) for exhibition QR
+   * codes so LAN/localhost monitors still point visitors to the live domain.
+   */
+  siteUrl?: string | null;
 }
 
 function PhotoGridInner({
@@ -113,11 +125,13 @@ function PhotoGridInner({
   watermark,
   showExifPanel = true,
   albumName,
+  siteUrl,
 }: PhotoGridProps) {
   const t = useDictionary();
   const proofing = useProofing();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [startWithSlideshow, setStartWithSlideshow] = useState(false);
+  const [kioskConfig, setKioskConfig] = useState<KioskConfig | null>(null);
   // Tracks whether this session pushed a `?photo=` history entry when opening
   // the lightbox, so closing can pop it via `history.back()` instead of
   // pushing a second entry that traps Browser Back.
@@ -132,12 +146,20 @@ function PhotoGridInner({
 
   // ── Initial deep-link check (client-only to avoid hydration mismatch) ──
   // ?photo=<assetId> wins when present; #photo-N is read only as a fallback,
-  // for a link shared before this format existed.
+  // for a link shared before this format existed. ?kiosk=1 opens directly in
+  // exhibition mode (starting at ?photo= when valid, otherwise frame 0).
   useEffect(() => {
     const token = parsePhotoQuery(window.location.search);
     const byToken = token ? displayedAssets.findIndex((a) => a.id === token) : -1;
-    if (byToken >= 0) {
+    const kiosk = parseKioskQuery(window.location.search);
+    if (kiosk.enabled && displayedAssets.length > 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
+      setKioskConfig(kiosk);
+      setStartWithSlideshow(true);
+      setLightboxIndex(byToken >= 0 ? byToken : 0);
+      return;
+    }
+    if (byToken >= 0) {
       setLightboxIndex(byToken);
       return;
     }
@@ -236,19 +258,22 @@ function PhotoGridInner({
   );
 
   const closeLightbox = useCallback(() => {
+    const wasKiosk = Boolean(kioskConfig?.enabled);
     setStartWithSlideshow(false);
+    setKioskConfig(null);
     setLightboxIndex(null);
-    if (pushedHistoryRef.current) {
+    if (pushedHistoryRef.current && !wasKiosk) {
       pushedHistoryRef.current = false;
       window.history.back();
       return;
     }
+    pushedHistoryRef.current = false;
     window.history.replaceState(
       null,
       '',
-      window.location.pathname + buildPhotoQuery(window.location.search, null),
+      window.location.pathname + stripKioskQuery(buildPhotoQuery(window.location.search, null)),
     );
-  }, []);
+  }, [kioskConfig]);
 
   useEffect(() => {
     const handleStartSlideshow = () => {
@@ -517,7 +542,9 @@ function PhotoGridInner({
           onPrev={goPrev}
           onJumpTo={setLightboxIndex}
           initialSlideshow={startWithSlideshow}
+          initialKiosk={kioskConfig ?? undefined}
           albumName={albumName}
+          siteUrl={siteUrl}
           watermark={watermark}
           showExifToggle={showExifPanel}
         />

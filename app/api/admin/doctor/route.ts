@@ -7,6 +7,7 @@ import { getConfig, slugify } from '@/lib/config';
 import { resolveZoom } from '@/lib/config/schema';
 import { ZOOM_CONTENT_TYPES, zoomSourceFor } from '@/lib/zoomSource';
 import { env } from '@/lib/env';
+import { getDemoAlbums, isDemoMode } from '@/lib/demoData';
 import { listJournalEntries } from '@/lib/admin/journal-service';
 import { readSettingsYaml } from '@/lib/admin/yaml-service';
 import { validateSettingValues } from '@/lib/config/settingValues';
@@ -18,6 +19,7 @@ import { immich } from '@/lib/immich';
 import { isLocationScrubbable } from '@/lib/locationScrub';
 import { getAdminDictionary, resolveAdminLocale } from '@/lib/i18n/admin';
 import {
+  checkAdminProxyAuth,
   checkAlbumIds,
   checkAlbumSlugCollisions,
   checkAlbumsShared,
@@ -80,10 +82,30 @@ export const GET = withAdmin(async (request: NextRequest) => {
   const cdn = checkCdn(env.CDN_URL, !!config.sitePassword, config.trustedProxyHops, t);
   if (cdn) findings.push(cdn);
 
+  // The normalized environment drops invalid names before authentication.
+  const adminProxyAuth = checkAdminProxyAuth(
+    process.env.ADMIN_AUTH_HEADER,
+    config.trustedProxyHops,
+    t,
+  );
+  if (adminProxyAuth) findings.push(adminProxyAuth);
+
   // ── Immich: the three calls Folio actually depends on ────────────────
   let albums: AlbumRef[] = [];
 
-  if (config.needsCredentials) {
+  if (isDemoMode()) {
+    albums = getDemoAlbums().map((album) => ({
+      id: album.id,
+      albumName: album.albumName,
+      albumThumbnailAssetId: album.albumThumbnailAssetId ?? null,
+    }));
+    findings.push({
+      id: 'immich-api',
+      level: 'ok',
+      title: 'Demo mode active',
+      detail: 'Serving bundled demo photos locally — no Immich server is contacted.',
+    });
+  } else if (config.needsCredentials) {
     findings.push({
       id: 'immich-api',
       level: 'error',
@@ -143,22 +165,21 @@ export const GET = withAdmin(async (request: NextRequest) => {
           albumIds: sp.albumIds,
         })),
       ];
+      const albumOverrides = Object.fromEntries(
+        Object.entries(config.albumSettings).flatMap(([id, s]) => (s.name ? [[id, s.name]] : [])),
+      );
+      const albumSlugs = Object.fromEntries(
+        Object.entries(config.albumSettings).flatMap(([id, s]) => (s.slug ? [[id, s.slug]] : [])),
+      );
       findings.push(
-        checkAlbumSlugCollisions(
-          slugGroups,
-          config.albumOverrides,
-          albums,
-          slugify,
-          config.albumSlugs,
-          t,
-        ),
+        checkAlbumSlugCollisions(slugGroups, albumOverrides, albums, slugify, albumSlugs, t),
       );
 
       // Originals whose metadata a download cannot clean. Through the album
       // cache, like the alt-text report; an album that cannot be read is
       // already reported above and is skipped here.
       const downloadAlbums: DownloadAlbumRef[] = [];
-      for (const id of config.albums.filter((albumId) => config.albumDownloads?.[albumId])) {
+      for (const id of config.albums.filter((albumId) => config.albumSettings[albumId]?.download)) {
         try {
           const album = await immich.getAlbum(id);
           if (!album) continue;
@@ -240,8 +261,10 @@ export const GET = withAdmin(async (request: NextRequest) => {
     if (sp.password)
       passwords.push({ label: t.passwords.labelSubpage(sp.slug), value: sp.password });
   }
-  for (const [slug, value] of Object.entries(config.albumPasswords)) {
-    if (value) passwords.push({ label: t.passwords.labelAlbum(slug), value });
+  for (const [albumId, settings] of Object.entries(config.albumSettings)) {
+    if (settings.password) {
+      passwords.push({ label: t.passwords.labelAlbum(albumId), value: settings.password });
+    }
   }
   try {
     for (const entry of await listJournalEntries()) {

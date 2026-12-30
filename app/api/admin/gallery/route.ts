@@ -13,6 +13,7 @@ import {
   etag,
 } from '@/lib/admin/contentVersion';
 import { invalidateConfigCache, deriveGallery, getConfigOrNull } from '@/lib/config';
+import { schedulePrewarmPublished } from '@/lib/diskCachePrewarm';
 import type { GalleryYaml } from '@/lib/config/schema';
 import { hashPasswordKeys } from '@/lib/admin/passwordHashing';
 import { listPageSlugsSync } from '@/lib/admin/pages-service';
@@ -68,12 +69,12 @@ export const PUT = withAdmin(async (request: Request) => {
           `Rename one of them.`,
       );
     }
-    const albumClash = Object.entries(derived.albumSlugs ?? {}).find(([, slug]) =>
-      pageSlugs.has(slug),
+    const albumClash = Object.entries(derived.albumSettings).find(
+      ([, s]) => s.slug && pageSlugs.has(s.slug),
     );
     if (albumClash) {
       throw new Error(
-        `Album slug "/${albumClash[1]}" would take the same URL as a content page. ` +
+        `Album slug "/${albumClash[1].slug}" would take the same URL as a content page. ` +
           `Choose another link or rename the page.`,
       );
     }
@@ -99,6 +100,7 @@ export const PUT = withAdmin(async (request: Request) => {
     // Revalidate all pages so the homepage picks up new hero images immediately
     revalidatePath('/', 'layout');
     revalidatePath('/[...path]', 'page');
+    schedulePrewarmPublished('gallery-save');
     return NextResponse.json({
       success: true,
       message: 'Saved successfully. Backup of previous version created.',

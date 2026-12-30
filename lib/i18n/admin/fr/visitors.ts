@@ -66,6 +66,11 @@ export const visitors: AdminDictionary['visitors'] = {
       selection: 'Sélection en ZIP',
       album: 'Album complet en ZIP',
     },
+    clusteringModes: {
+      auto: 'Par défaut (Toutes les photos d’abord, onglet Étapes disponible)',
+      always: 'Toujours afficher les étapes',
+      off: 'Désactivé (grille simple)',
+    },
     create: {
       title: 'Nouveau lien client',
       client: 'Client',
@@ -77,6 +82,29 @@ export const visitors: AdminDictionary['visitors'] = {
       downloads: 'Téléchargements',
       limit: 'Limite de téléchargements (facultatif)',
       unlimited: 'Illimité',
+      reviewers: 'Participants (facultatif, séparés par des virgules)',
+      reviewersPlaceholder: 'Camille, Louis',
+      presetLabel: 'Mode de session',
+      presetSelection: 'Livre photo / sélection',
+      presetSelectionDesc:
+        'Sélectionnez des favoris dans un album existant — votes multi-participants, filtres de consensus, drapeaux de retouche, notes et export Lightroom/JSON en option.',
+      presetEvent: 'Événement / envois invités',
+      presetEventDesc:
+        'Un album Immich partagé où les invités déposent photos et vidéos sous leur nom, parcourent par lieu ou contributeur et téléchargent les originaux — sans vote ni verrouillage.',
+      allowOpenGuests: 'Autoriser les invités à saisir leur nom (sans liste fixe)',
+      allowSubmit: 'Autoriser les invités à soumettre et verrouiller la sélection',
+      collectShareLabel: 'Lien partagé de l’album de dépôt',
+      collectDetectedLabel: 'Albums Immich avec téléversement détectés',
+      collectShareHint:
+        'Collez un lien partagé Immich avec « Autoriser le téléversement ». Les invités envoient directement leurs photos dans cet album.',
+      collectChangeAlbum: 'Modifier',
+      collectTitleLabel: 'Titre de l’événement',
+      collectTitlePlaceholder: 'ex. Nouvel An 2026',
+      collectGuestUploadsDisabled:
+        'Les envois invités sont désactivés dans Paramètres → Général. Activez-les pour créer un album collectif.',
+      pin: 'Code PIN / mot de passe (facultatif)',
+      pinPlaceholder: 'Min. 4 caractères…',
+      clustering: 'Regroupement par étape',
       creating: 'Création…',
       submit: 'Créer le lien',
     },
@@ -97,8 +125,19 @@ export const visitors: AdminDictionary['visitors'] = {
       submitted: (date: string) => `envoyée le ${date}`,
       copied: 'Copié',
       copyLink: 'Copier le lien',
+      copyInvite: 'Copier l’invitation',
+      openGuestsBadge: 'Invités libres',
+      noSubmitBadge: 'Collecte ouverte',
+      inviteSelectionText: (url: string) =>
+        `Choisissez vos photos préférées ensemble ici :\n${url}\n\nSélectionnez votre nom et appuyez sur l’icône de livre — tout est enregistré automatiquement.`,
+      inviteEventText: (url: string, uploadUrl: string) =>
+        `Consultez et partagez les photos de l’événement ici :\n${url}\n\nImportez vos propres photos directement :\n${uploadUrl}`,
       /** Label of the browser prompt shown when the clipboard is unavailable. */
       copyPrompt: 'Copier :',
+      collectModeBadge: 'Collecte',
+      manage: 'Gérer',
+      collectPhotoCount: (n: number | null) =>
+        n === null ? 'Photos' : `${n} ${n === 1 ? 'photo' : 'photos'}`,
       open: 'Ouvrir',
       selection: 'Sélection',
       lightroomTitle:
@@ -114,6 +153,40 @@ export const visitors: AdminDictionary['visitors'] = {
       saveSettings: 'Enregistrer',
       savingSettings: 'Enregistrement…',
       cancelEdit: 'Annuler',
+      agreedSummary: (n: number) => `${n} ${isOne(n) ? 'unanime' : 'unanimes'}`,
+      needsEditSummary: (n: number) => `${n} à retoucher`,
+      commentsSummary: (n: number) => `${n} ${isOne(n) ? 'remarque' : 'remarques'}`,
+      exportPhotobookJson: 'Livre photo JSON',
+      copyNeedsEditLightroom: 'Copier « À retoucher » (Lightroom)',
+      exportNeedsEditJson: 'À retoucher JSON',
+      pinSetPlaceholder: 'Laisser vide pour conserver le PIN',
+      clearPin: 'Supprimer le PIN',
+      filterLabel: 'Filtrer les photos',
+      filterAll: 'Toutes',
+      filterSelected: 'Sélectionnées',
+      filterAgreed: 'Accord commun',
+      filterNeedsEdit: 'À retoucher',
+      filterCommented: 'Avec notes',
+      filterEmpty: 'Aucune photo ne correspond à ce filtre.',
+      noteBadge: 'remarque(s)',
+      contributorsTitle: 'Albums supplémentaires et d’envoi (facultatif)',
+      contributorsHint:
+        'Fusionnez d’autres albums Immich ou collez un lien partagé Immich avec « Autoriser l’envoi » pour laisser les invités ajouter des photos sans modifier l’album principal.',
+      contributorSharePlaceholder: 'URL ou clé du lien partagé Immich…',
+      contributorLabelPlaceholder: 'Libellé (ex. Julia)',
+      contributorVerifyAdd: 'Vérifier et ajouter',
+      contributorVerifying: 'Vérification…',
+      contributorExtraAlbumSelect: 'Ou fusionner un autre album Immich…',
+      contributorUploadBadge: 'Envoi invité',
+      contributorReadOnlyBadge: 'Fusionné',
+      contributorRemove: 'Retirer',
+      contributorSameAlbumError:
+        'L’envoi invité doit cibler un album Immich séparé et non l’album principal.',
+      contributorsSummary: (n: number) =>
+        `${n} ${n === 1 ? 'album supplémentaire' : 'albums supplémentaires'}`,
+      contributorsReadOnlyTitle: 'Albums supplémentaires liés (optionnel)',
+      contributorsReadOnlyHint:
+        'Fusionne des photos d’autres albums Immich dans cette sélection (lecture seule). Pour autoriser les dépôts d’invités, activez « Envois d’invités » dans Réglages → Général.',
     },
   },
 

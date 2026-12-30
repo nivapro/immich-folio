@@ -89,6 +89,10 @@ export const settings = {
       retentionDays: (max: number) => `Must be a whole number of days from 1 to ${max}.`,
       navLinkLabel: 'Needs a label, or the link is left out.',
       navLinkUrl: 'Must be a full http(s) address, or the link is left out.',
+      mapTileUrl: 'Must be an https:// tile URL containing {z}, {x}, and {y}.',
+      mapTileAttribution: 'Attribution text is required for custom tile servers.',
+      mapTileAttributionUrl: 'Must be a valid https:// URL.',
+      mapTileMaxZoom: (min: number, max: number) => `Must be a whole number from ${min} to ${max}.`,
     },
   },
 
@@ -128,6 +132,36 @@ export const settings = {
     /** {variable}: CARTO_API_KEY. */
     mapTileApiKeyHint:
       'Sent by visitors’ browsers in tile requests — restrict the key to your site’s domain in your CARTO account. {variable} overrides this field.',
+    mapDisabledJournalNote:
+      '/map is turned off, but journal map blocks still use the tile provider configured below.',
+    mapConfigSummary: 'Map renderer & tile server',
+    mapRenderer: 'Map renderer',
+    mapRendererLeaflet: 'Flat 2D (Leaflet)',
+    mapRendererLeafletDesc: 'Classic interactive map with low resource usage',
+    mapRendererGlobe: '3D Globe (MapLibre)',
+    mapRendererGlobeDesc: 'Rotating globe on /map that flattens as you zoom in',
+    mapRendererMotionHint:
+      'Visitors with prefers-reduced-motion automatically see the flat 2D map.',
+    mapTileProviderCustom: 'Custom tile server',
+    mapTileCustomApiKey: 'Tile API key',
+    mapTileCustomApiKeyPlaceholder: 'Optional when MAP_TILE_API_KEY is set',
+    /** {variable}: MAP_TILE_API_KEY / CARTO_API_KEY. */
+    mapTileCustomApiKeyHint:
+      'Sent by visitors’ browsers in tile URLs — use a public key restricted to your site’s domain. {variable} overrides this field.',
+    mapTileApiKeyMissing:
+      'No API key set — the map falls back to OpenStreetMap until you enter a key or set MAP_TILE_API_KEY.',
+    mapTileUrl: 'Tile URL template',
+    mapTileUrlPlaceholder: 'https://tiles.example.com/{z}/{x}/{y}.png',
+    mapTileUrlHint: 'HTTPS only. Must include {z}, {x}, and {y} (optional {r} and {key}).',
+    mapTileAttribution: 'Attribution text',
+    mapTileAttributionPlaceholder: '© Example Maps',
+    mapTileAttributionUrl: 'Attribution link (optional)',
+    mapTileAttributionUrlPlaceholder: 'https://example.com',
+    mapTileMaxZoom: 'Max zoom',
+    mapTilePrivacyName: 'Privacy provider name (optional)',
+    mapTilePrivacyNamePlaceholder: 'Defaults to the tile URL hostname',
+    mapTileFilterTiles: 'Apply theme colour filter',
+    mapTileFilterTilesDesc: 'Mute/invert light basemap tiles to match the active theme',
     proofing: 'Client proofing',
     proofingDesc: 'Visitors heart, filter and export a selection of photos',
     zoom: 'Photo zoom',
@@ -137,6 +171,9 @@ export const settings = {
     proofingEmailPlaceholder: 'Defaults to the footer contact email',
     proofingEmailHint:
       'Where “Email to photographer” sends a selection. Falls back to the footer contact email; when neither is set, the button is hidden.',
+    proofingGuestUploads: 'Guest uploads',
+    proofingGuestUploadsDesc:
+      'Allow proofing guests to upload photos into separate Immich shared-link albums (off by default)',
 
     privacyGroup: 'What visitors learn about you',
     privacyGroupDesc: 'What each photo reveals, and what is counted about a visit.',

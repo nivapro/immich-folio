@@ -3,17 +3,24 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  agreedAssetIds,
+  buildClientProofSnapshot,
   claimDownload,
   createSession,
   deleteSession,
   downloadsRemaining,
   findSessionByToken,
   getSessionById,
+  isCollaborative,
   isExpired,
+  isSubmitAllowed,
   isTokenShaped,
   listSessions,
   newToken,
+  patchProofAsset,
   ProofError,
+  recordUploadedAsset,
+  requiresProofGate,
   saveSelection,
   sessionInputSchema,
   sessionPatchSchema,
@@ -194,5 +201,176 @@ describe('store', () => {
     // …and the queue is not stuck behind the failure.
     fs.writeFileSync(storePath(), '{"sessions":[]}');
     await expect(createSession(input())).resolves.toBeTruthy();
+  });
+
+  it('supports collaborative reviewers, scrypt PIN, atomic per-asset mutations, and consensus', async () => {
+    const created = await createSession(
+      input({
+        reviewers: ['Anna', 'Ben', 'anna'],
+        password: 'my-secret-pin',
+        clustering: 'always',
+      }),
+    );
+
+    expect(created.reviewers).toEqual(['Anna', 'Ben']);
+    expect(created.passwordHash).toMatch(/^scrypt:/);
+    expect(created.clustering).toBe('always');
+    expect(isCollaborative(created)).toBe(true);
+    expect(requiresProofGate(created)).toBe(true);
+
+    // Concurrent votes from Anna and Ben on different/same assets never clobber each other.
+    await Promise.all([
+      patchProofAsset(created.token, { op: 'toggleBookVote', assetId: 'a1', reviewer: 'Anna' }),
+      patchProofAsset(created.token, { op: 'toggleBookVote', assetId: 'a1', reviewer: 'Ben' }),
+      patchProofAsset(created.token, { op: 'toggleBookVote', assetId: 'a2', reviewer: 'Anna' }),
+      patchProofAsset(created.token, { op: 'toggleNeedsEdit', assetId: 'a2', value: true }),
+      patchProofAsset(created.token, {
+        op: 'addComment',
+        assetId: 'a1',
+        author: 'Ben',
+        text: 'Cover shot',
+      }),
+    ]);
+
+    const updated = (await getSessionById(created.id))!;
+    expect(updated.bookVotes?.a1).toEqual(expect.arrayContaining(['Anna', 'Ben']));
+    expect(updated.bookVotes?.a2).toEqual(['Anna']);
+    expect(updated.selection).toEqual(expect.arrayContaining(['a1', 'a2']));
+    expect(agreedAssetIds(updated)).toEqual(['a1']);
+    expect(updated.needsEdit).toEqual(['a2']);
+    expect(updated.comments?.a1).toHaveLength(1);
+    expect(updated.revision).toBe(5);
+
+    const snapshot = buildClientProofSnapshot(
+      updated,
+      [{ id: 'a1' }, { id: 'a2' }],
+      (id) => `tok-${id}`,
+    );
+    expect(snapshot.bookVotes['tok-a2']).toEqual(['Anna']);
+    expect(snapshot.needsEdit).toEqual(['tok-a2']);
+    expect(snapshot.comments['tok-a1'][0].text).toBe('Cover shot');
+
+    // Only author can delete their own comment.
+    const commentId = updated.comments!.a1[0].id;
+    await patchProofAsset(created.token, {
+      op: 'deleteComment',
+      assetId: 'a1',
+      commentId,
+      author: 'Anna',
+    });
+    expect((await getSessionById(created.id))?.comments?.a1).toHaveLength(1);
+    await patchProofAsset(created.token, {
+      op: 'deleteComment',
+      assetId: 'a1',
+      commentId,
+      author: 'Ben',
+    });
+    expect((await getSessionById(created.id))?.comments).toBeUndefined();
+
+    // Clearing password via null patch removes passwordHash.
+    const cleared = await updateSession(created.id, { password: null, clustering: 'auto' });
+    expect(cleared.passwordHash).toBeUndefined();
+    expect(cleared.clustering).toBeUndefined();
+  });
+
+  it('serialises concurrent writes across separate module instances via globalThis queue', async () => {
+    const one = await createSession(input({ clientName: 'Chunk A' }));
+    const two = await createSession(input({ clientName: 'Chunk B' }));
+
+    vi.resetModules();
+    const otherInstance = await import('../proofSessions');
+    await Promise.all([
+      saveSelection(one.token, ['a1']),
+      otherInstance.saveSelection(two.token, ['b1']),
+    ]);
+
+    expect((await getSessionById(one.id))?.selection).toEqual(['a1']);
+    expect((await getSessionById(two.id))?.selection).toEqual(['b1']);
+  });
+
+  it('supports >10 reviewers, open guest mode, disabled submit, and per-asset uploader attribution', async () => {
+    const manyReviewers = Array.from({ length: 20 }, (_, i) => `Guest ${i + 1}`);
+    const created = await createSession(
+      input({
+        reviewers: manyReviewers,
+        allowOpenGuests: true,
+        allowSubmit: false,
+      }),
+    );
+
+    expect(created.reviewers).toHaveLength(20);
+    expect(created.allowOpenGuests).toBe(true);
+    expect(isSubmitAllowed(created)).toBe(false);
+    expect(isCollaborative(created)).toBe(true);
+    expect(requiresProofGate(created)).toBe(true);
+
+    await saveSelection(created.token, ['a1']);
+    await expect(submitSelection(created.token)).rejects.toMatchObject({ code: 'forbidden' });
+
+    await recordUploadedAsset(created.token, 'asset-w1', '  Lisa & Tom  ');
+    const afterUpload = (await getSessionById(created.id))!;
+    expect(afterUpload.uploadedBy?.['asset-w1']).toBe('Lisa & Tom');
+    const firstUploadedAt = afterUpload.uploadedAt?.['asset-w1'];
+    expect(typeof firstUploadedAt).toBe('string');
+    expect(Number.isNaN(Date.parse(firstUploadedAt!))).toBe(false);
+
+    // Re-recording the same asset keeps the original upload timestamp
+    await recordUploadedAsset(created.token, 'asset-w1', 'Lisa & Tom');
+    const afterSecond = (await getSessionById(created.id))!;
+    expect(afterSecond.uploadedAt?.['asset-w1']).toBe(firstUploadedAt);
+
+    // Recording without an uploader name still stores uploadedAt
+    await recordUploadedAsset(created.token, 'asset-w2');
+    const afterAnon = (await getSessionById(created.id))!;
+    expect(typeof afterAnon.uploadedAt?.['asset-w2']).toBe('string');
+    expect(afterAnon.uploadedBy?.['asset-w2']).toBeUndefined();
+
+    const reenabled = await updateSession(created.id, {
+      allowSubmit: true,
+      allowOpenGuests: false,
+    });
+    expect(reenabled.allowSubmit).toBeUndefined();
+    expect(reenabled.allowOpenGuests).toBeUndefined();
+    expect(isSubmitAllowed(reenabled)).toBe(true);
+  });
+
+  it('allows same-album upload target in collect mode and keeps classic proofing restricted', async () => {
+    const albumId = '11111111-1111-4111-8111-111111111111';
+    const collect = await createSession(
+      input({
+        clientName: 'DK 2026',
+        mode: 'collect',
+        albumId,
+        download: 'album',
+        contributorAlbums: [{ albumId, label: 'DK 2026', shareKey: 'CollectKey12345' }],
+      }),
+    );
+
+    expect(collect.mode).toBe('collect');
+    expect(collect.allowOpenGuests).toBe(true);
+    expect(isSubmitAllowed(collect)).toBe(false);
+    expect(collect.contributorAlbums).toHaveLength(1);
+    expect(collect.contributorAlbums?.[0].albumId).toBe(albumId);
+    expect(collect.contributorAlbums?.[0].shareKey).toBe('CollectKey12345');
+
+    const proofing = await createSession(
+      input({
+        clientName: 'Classic',
+        mode: 'proofing',
+        albumId,
+        contributorAlbums: [{ albumId, label: 'Classic', shareKey: 'ClassicKey12345' }],
+      }),
+    );
+    expect(proofing.mode).toBeUndefined();
+    expect(proofing.contributorAlbums).toBeUndefined();
+
+    // Switching an existing proofing session to collect permits linking its own album.
+    const converted = await updateSession(proofing.id, {
+      mode: 'collect',
+      contributorAlbums: [{ albumId, label: 'Classic', shareKey: 'ClassicKey12345' }],
+    });
+    expect(converted.mode).toBe('collect');
+    expect(isSubmitAllowed(converted)).toBe(false);
+    expect(converted.contributorAlbums?.[0].albumId).toBe(albumId);
   });
 });

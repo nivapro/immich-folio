@@ -6,7 +6,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withAdmin } from '@/lib/admin/withAdmin';
 import { getConfig } from '@/lib/config';
+import { demoStreamAsset, isDemoMode } from '@/lib/demoData';
 import { isUuid } from '@/lib/uuid';
+
+const ALLOWED_THUMBNAIL_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'image/heic',
+  'image/heif',
+]);
+
+function safeRasterContentType(raw: string | null): string | null {
+  if (!raw) return 'image/jpeg';
+  const mediaType = raw.split(';')[0].trim().toLowerCase();
+  if (mediaType === 'application/octet-stream') return 'image/jpeg';
+  return ALLOWED_THUMBNAIL_TYPES.has(mediaType) ? mediaType : null;
+}
+
+const THUMBNAIL_SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; sandbox",
+  'X-Content-Type-Options': 'nosniff',
+};
 
 export const GET = withAdmin(
   async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
@@ -24,6 +47,19 @@ export const GET = withAdmin(
       return NextResponse.json({ error: 'Invalid asset ID' }, { status: 400 });
     }
 
+    if (isDemoMode()) {
+      const demo = await demoStreamAsset(assetId);
+      if (!demo) {
+        return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+      }
+      return new NextResponse(demo.stream, {
+        headers: {
+          'Content-Type': demo.contentType,
+          'Cache-Control': 'private, max-age=3600',
+        },
+      });
+    }
+
     const requestedSize = request.nextUrl.searchParams.get('size');
     const size = requestedSize === 'preview' ? 'preview' : 'thumbnail';
 
@@ -38,20 +74,28 @@ export const GET = withAdmin(
             'x-api-key': config.immich.apiKey,
             Accept: 'application/octet-stream',
           },
+          redirect: 'error',
+          signal: AbortSignal.timeout(config.immichTimeoutMs ?? 15_000),
         },
       );
 
       if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
         return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
       }
 
-      const contentType = res.headers.get('content-type') || 'image/jpeg';
+      const contentType = safeRasterContentType(res.headers.get('content-type'));
+      if (!contentType) {
+        await res.body?.cancel().catch(() => {});
+        return NextResponse.json({ error: 'Unsupported media type' }, { status: 502 });
+      }
       const body = res.body;
 
       return new NextResponse(body, {
         headers: {
           'Content-Type': contentType,
           'Cache-Control': 'private, max-age=3600',
+          ...THUMBNAIL_SECURITY_HEADERS,
         },
       });
     } catch (err) {

@@ -115,7 +115,7 @@ exif: # which groups may be shown at all
   caption: true # the description written in Immich
 map: true # the interactive world map at /map
 mapTiles: # optional runtime tile provider; defaults to OpenStreetMap
-  provider: osm # osm | carto-voyager | carto-positron | carto-dark-matter | eox-s2cloudless
+  provider: osm # osm | carto-voyager | carto-positron | carto-dark-matter | eox-s2cloudless | custom
   renderer: leaflet # leaflet (default) | globe — MapLibre 3D globe on /map
 transitions: true # smooth page transitions between routes
 scrollToTop: true # floating back-to-top arrow on long pages
@@ -126,36 +126,56 @@ about:
   enabled: true # the /about page, rendered from content/about.md
 ```
 
-| Key                 | Default   | Notes                                                              |
-| ------------------- | --------- | ------------------------------------------------------------------ |
-| `lang`              | `en`      | Interface language, `<html lang>`, dates                           |
-| `adminLang`         | `lang`    | Admin panel language, see below                                    |
-| `mode`              | `dark`    | Visitor's starting colour mode, see below                          |
-| `exifOnHover`       | on        | The grid hover overlay only, see below                             |
-| `exif.*`            | on        | Per-group EXIF visibility, see below                               |
-| `map`               | **off**   | Opt-in: must be set to `true` explicitly                           |
-| `mapTiles`          | `osm`     | Runtime tile provider for `/map` and journal map blocks, see below |
-| `mapTiles.renderer` | `leaflet` | `globe` opts into the MapLibre 3D globe on `/map`, see below       |
-| `transitions`       | on        |                                                                    |
-| `scrollToTop`       | on        |                                                                    |
-| `analytics`         | on        |                                                                    |
-| `zoom`              | **off**   | Opt-in, see [Photo Zoom](gallery-features.md#photo-zoom)           |
-| `about.enabled`     | on        | Needs a `content/about.md` to show anything                        |
+| Key                          | Default   | Notes                                                                             |
+| ---------------------------- | --------- | --------------------------------------------------------------------------------- |
+| `lang`                       | `en`      | Interface language, `<html lang>`, dates                                          |
+| `adminLang`                  | `lang`    | Admin panel language, see below                                                   |
+| `mode`                       | `dark`    | Visitor's starting colour mode, see below                                         |
+| `exifOnHover`                | on        | The grid hover overlay only, see below                                            |
+| `exif.*`                     | on        | Per-group EXIF visibility, see below                                              |
+| `map`                        | **off**   | Opt-in: must be set to `true` explicitly                                          |
+| `mapTiles`                   | `osm`     | Runtime tile provider for `/map` and journal map blocks, see below                |
+| `mapTiles.renderer`          | `leaflet` | `globe` opts into the MapLibre 3D globe on `/map`, see below                      |
+| `transitions`                | on        |                                                                                   |
+| `scrollToTop`                | on        |                                                                                   |
+| `analytics`                  | on        |                                                                                   |
+| `zoom`                       | **off**   | Opt-in, see [Photo Zoom](gallery-features.md#photo-zoom)                          |
+| `proofing.allowGuestUploads` | **off**   | Opt-in guest uploads on proofing links (`PROOFING_ALLOW_GUEST_UPLOADS` overrides) |
+| `about.enabled`              | on        | Needs a `content/about.md` to show anything                                       |
 
 ### Map tile provider
 
 By default, `/map` and journal map blocks load tiles from OpenStreetMap (no API
 key required, muted/inverted via CSS to match the site's colour mode). You can
 switch to a CARTO raster style — `carto-voyager`, `carto-positron`, or
-`carto-dark-matter` — or to the free satellite raster `eox-s2cloudless`
-(Sentinel-2 cloudless by EOX, no API key, zooms out to level 14) under
-**Admin › General › Map tile provider** or via `mapTiles:` in `settings.yaml`.
+`carto-dark-matter` — to the free satellite raster `eox-s2cloudless`
+(Sentinel-2 cloudless by EOX, no API key, zooms out to level 14), or to a
+`custom` raster tile server under **Admin › General › Map** or via `mapTiles:`
+in `settings.yaml`.
 
-CARTO styles require an API key (`mapTiles.apiKey` or the runtime environment
-variable `CARTO_API_KEY`, which takes precedence). Without a key, the map falls
-back to OpenStreetMap so it never renders "API KEY REQUIRED" tiles. Because
-visitors' browsers send the key with tile requests, restrict it to your site's
-domain in your CARTO account.
+CARTO styles (and `custom` URLs that include `{key}`) require an API key
+(`mapTiles.apiKey`, `MAP_TILE_API_KEY`, or the backwards-compatible
+`CARTO_API_KEY`, with environment variables taking precedence). Without a key,
+the map falls back to OpenStreetMap so it never renders "API KEY REQUIRED"
+tiles. Because visitors' browsers send the key with tile requests, restrict it
+to your site's domain in your provider account.
+
+For `provider: custom`, set:
+
+```yaml
+mapTiles:
+  provider: custom
+  tileUrl: https://tiles.example.com/{z}/{x}/{y}.png # HTTPS only; {z}, {x}, {y} required; optional {r}, {key}
+  attribution: '© Example Maps' # plain text, escaped automatically
+  attributionUrl: https://example.com # optional HTTPS link
+  maxZoom: 18 # optional integer 1–22 (default 18)
+  filterTiles: false # optional theme CSS filter toggle
+  privacyName: Example Maps # optional; defaults to the tileUrl hostname
+```
+
+The Content-Security-Policy (`img-src`, plus `connect-src` for the `globe`
+renderer) and privacy policy processing facts derive the allowed origin
+automatically from `tileUrl`.
 
 ### Map renderer
 

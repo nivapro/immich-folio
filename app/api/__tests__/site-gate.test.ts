@@ -36,7 +36,7 @@ const config = {
   exifOnHover: true,
   map: true,
   subpages: [],
-  albumPasswords: {},
+  albumSettings: {},
   theme: { accent: '#e60012', fonts: { heading: 'Inter', body: 'Inter', caption: 'Inter' } },
   contact: { enabled: true, retentionDays: 90 },
   legal: { enabled: true },
@@ -159,10 +159,30 @@ const GATED: { name: string; call: () => Promise<Response> }[] = [
       ),
   },
   {
+    name: 'POST /api/proof/[token]/archive',
+    call: async () =>
+      (await import('../proof/[token]/archive/route')).POST(
+        new NextRequest('http://localhost/api/proof/tok/archive', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ assets: ['tok-a1'] }),
+        }) as never,
+        { params: Promise.resolve({ token: 'tok' }) } as never,
+      ),
+  },
+  {
     name: 'GET /api/proof/[token]/status',
     call: async () =>
       (await import('../proof/[token]/status/route')).GET(
         request('/api/proof/tok/status') as never,
+        { params: Promise.resolve({ token: 'tok' }) } as never,
+      ),
+  },
+  {
+    name: 'GET /api/proof/[token]/assets-version',
+    call: async () =>
+      (await import('../proof/[token]/assets-version/route')).GET(
+        request('/api/proof/tok/assets-version') as never,
         { params: Promise.resolve({ token: 'tok' }) } as never,
       ),
   },
@@ -172,6 +192,52 @@ const GATED: { name: string; call: () => Promise<Response> }[] = [
       (await import('../proof/[token]/zoom/[id]/route')).GET(
         request('/api/proof/tok/zoom/asset-1') as never,
         { params: Promise.resolve({ token: 'tok', id: 'asset-1' }) } as never,
+      ),
+  },
+  {
+    name: 'POST /api/proof/[token]/auth',
+    call: async () =>
+      (await import('../proof/[token]/auth/route')).POST(
+        new NextRequest('http://localhost/api/proof/tok/auth', {
+          method: 'POST',
+          body: '{}',
+        }) as never,
+        { params: Promise.resolve({ token: 'tok' }) } as never,
+      ),
+  },
+  {
+    name: 'PATCH /api/proof/[token]/asset',
+    call: async () =>
+      (await import('../proof/[token]/asset/route')).PATCH(
+        new NextRequest('http://localhost/api/proof/tok/asset', {
+          method: 'PATCH',
+          body: '{}',
+        }) as never,
+        { params: Promise.resolve({ token: 'tok' }) } as never,
+      ),
+  },
+  {
+    name: 'GET /api/proof/[token]/download/[id]',
+    call: async () =>
+      (await import('../proof/[token]/download/[id]/route')).GET(
+        request('/api/proof/tok/download/asset') as never,
+        { params: Promise.resolve({ token: 'tok', id: 'asset' }) } as never,
+      ),
+  },
+  {
+    name: 'GET /api/proof/[token]/state',
+    call: async () =>
+      (await import('../proof/[token]/state/route')).GET(
+        request('/api/proof/tok/state') as never,
+        { params: Promise.resolve({ token: 'tok' }) } as never,
+      ),
+  },
+  {
+    name: 'POST /api/proof/[token]/upload',
+    call: async () =>
+      (await import('../proof/[token]/upload/route')).POST(
+        new NextRequest('http://localhost/api/proof/tok/upload', { method: 'POST' }) as never,
+        { params: Promise.resolve({ token: 'tok' }) } as never,
       ),
   },
   {

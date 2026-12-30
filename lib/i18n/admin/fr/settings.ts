@@ -91,6 +91,11 @@ export const settings: AdminDictionary['settings'] = {
       retentionDays: (max: number) => `Doit être un nombre entier de jours entre 1 et ${max}.`,
       navLinkLabel: 'Nécessite un libellé, sinon le lien est ignoré.',
       navLinkUrl: 'Doit être une adresse http(s) complète, sinon le lien est ignoré.',
+      mapTileUrl: 'Doit être une URL de tuiles https:// contenant {z}, {x} et {y}.',
+      mapTileAttribution: 'Le texte d’attribution est requis pour un serveur personnalisé.',
+      mapTileAttributionUrl: 'Doit être une URL https:// valide.',
+      mapTileMaxZoom: (min: number, max: number) =>
+        `Doit être un nombre entier entre ${min} et ${max}.`,
     },
   },
 
@@ -129,6 +134,36 @@ export const settings: AdminDictionary['settings'] = {
     /** {variable}: CARTO_API_KEY. */
     mapTileApiKeyHint:
       'Envoyée par le navigateur des visiteurs dans les requêtes de tuiles — restreignez la clé au domaine de votre site dans votre compte CARTO. {variable} remplace ce champ.',
+    mapDisabledJournalNote:
+      '/map est désactivé, mais les blocs carte du journal utilisent toujours le fournisseur ci-dessous.',
+    mapConfigSummary: 'Moteur de carte et serveur de tuiles',
+    mapRenderer: 'Moteur de carte',
+    mapRendererLeaflet: 'Carte 2D (Leaflet)',
+    mapRendererLeafletDesc: 'Carte interactive classique et légère',
+    mapRendererGlobe: 'Globe 3D (MapLibre)',
+    mapRendererGlobeDesc: 'Globe rotatif sur /map qui s’aplatit au zoom',
+    mapRendererMotionHint:
+      'Les visiteurs avec prefers-reduced-motion voient automatiquement la carte 2D.',
+    mapTileProviderCustom: 'Serveur de tuiles personnalisé',
+    mapTileCustomApiKey: 'Clé API de tuiles',
+    mapTileCustomApiKeyPlaceholder: 'Facultatif si MAP_TILE_API_KEY est définie',
+    /** {variable}: MAP_TILE_API_KEY / CARTO_API_KEY. */
+    mapTileCustomApiKeyHint:
+      'Envoyée par le navigateur des visiteurs dans les URL de tuiles — utilisez une clé publique restreinte au domaine de votre site. {variable} remplace ce champ.',
+    mapTileApiKeyMissing:
+      'Aucune clé API définie — la carte revient à OpenStreetMap tant qu’aucune clé n’est saisie ou définie via MAP_TILE_API_KEY.',
+    mapTileUrl: 'Modèle d’URL des tuiles',
+    mapTileUrlPlaceholder: 'https://tiles.example.com/{z}/{x}/{y}.png',
+    mapTileUrlHint: 'HTTPS uniquement. Doit contenir {z}, {x} et {y} ({r} et {key} en option).',
+    mapTileAttribution: 'Texte d’attribution',
+    mapTileAttributionPlaceholder: '© Example Maps',
+    mapTileAttributionUrl: 'Lien d’attribution (optionnel)',
+    mapTileAttributionUrlPlaceholder: 'https://example.com',
+    mapTileMaxZoom: 'Zoom max',
+    mapTilePrivacyName: 'Nom du fournisseur (confidentialité, optionnel)',
+    mapTilePrivacyNamePlaceholder: 'Par défaut : nom d’hôte de l’URL',
+    mapTileFilterTiles: 'Appliquer le filtre couleur du thème',
+    mapTileFilterTilesDesc: 'Atténuer/inverser les tuiles claires selon le thème actif',
     proofing: 'Sélection client',
     proofingDesc: 'Les visiteurs marquent d’un cœur, filtrent et exportent une sélection de photos',
     zoom: 'Zoom sur les photos',
@@ -138,6 +173,9 @@ export const settings: AdminDictionary['settings'] = {
     proofingEmailPlaceholder: 'Par défaut, l’e-mail de contact du pied de page',
     proofingEmailHint:
       'L’adresse à laquelle « Envoyer un e-mail au photographe » envoie une sélection. À défaut, l’e-mail de contact du pied de page est utilisé ; si aucun n’est défini, le bouton est masqué.',
+    proofingGuestUploads: 'Envois d’invités',
+    proofingGuestUploadsDesc:
+      'Autoriser les invités à déposer leurs propres photos via des liens partagés Immich dans des albums séparés (désactivé par défaut)',
 
     privacyGroup: 'Ce que les visiteurs apprennent sur vous',
     privacyGroupDesc: 'Ce que révèle chaque photo, et ce qui est compté lors d’une visite.',

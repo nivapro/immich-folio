@@ -118,6 +118,16 @@ describe('proxy', () => {
     );
   });
 
+  it('sets a Content-Security-Policy and nonce on the /gate rewrite', () => {
+    mockUnlocked.mockReturnValue(false);
+    const response = run('/secret-album');
+    const nonce = response.headers.get('x-middleware-request-x-nonce');
+    const csp = response.headers.get('Content-Security-Policy');
+    expect(nonce).toBeTruthy();
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain(`'nonce-${nonce}'`);
+  });
+
   it('adds unsafe-eval to script-src in development mode for React dev tools and Fast Refresh', () => {
     const envObj = process.env as Record<string, string | undefined>;
     const origEnv = envObj.NODE_ENV;
@@ -507,5 +517,25 @@ describe('map renderer CSP (#945)', () => {
       expect(csp).not.toContain('worker-src');
       expect(csp).not.toContain('tiles.maps.eox.at');
     }
+  });
+
+  it('derives img-src and globe connect-src from a custom tile server URL (#947)', () => {
+    const customLeaflet = cspFor({
+      provider: 'custom',
+      tileUrl: 'https://custom-tiles.example.org/{z}/{x}/{y}.png',
+      attribution: '© Custom',
+      renderer: 'leaflet',
+    });
+    expect(customLeaflet).toContain("img-src 'self' data: blob: https://custom-tiles.example.org");
+    expect(customLeaflet).toContain("connect-src 'self';");
+
+    const customGlobe = cspFor({
+      provider: 'custom',
+      tileUrl: 'https://custom-tiles.example.org/{z}/{x}/{y}.png',
+      attribution: '© Custom',
+      renderer: 'globe',
+    });
+    expect(customGlobe).toContain("img-src 'self' data: blob: https://custom-tiles.example.org");
+    expect(customGlobe).toContain("connect-src 'self' https://custom-tiles.example.org");
   });
 });

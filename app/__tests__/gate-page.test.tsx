@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 const config = {
   siteTitle: 'Test Folio',
+  siteSubtitle: 'Travel and people' as string | undefined,
   lang: 'en',
   legal: { enabled: true },
   privacy: { enabled: true },
@@ -104,6 +105,18 @@ describe('site gate page', () => {
     expect(out).toContain('>Visa</button>');
     expect(out).toContain('placeholder="Enter password"');
     expect(out).not.toContain('This site is password-protected.');
+  });
+
+  it('shows the site subtitle above the heading until it has its own line', async () => {
+    expect(await html()).toContain('>Travel and people</p>');
+
+    config.gate = { layout: 'card', image: 'stock', kicker: 'Resor' };
+    expect(await html()).not.toContain('Travel and people');
+
+    config.gate = { layout: 'card', image: 'stock' };
+    config.siteSubtitle = undefined;
+    expect(await html()).not.toContain('hero__subtitle');
+    config.siteSubtitle = 'Travel and people';
   });
 
   it.each(['split', 'fullbleed', 'minimal', 'stacked', 'typographic', 'mosaic', 'cover'] as const)(

@@ -671,14 +671,11 @@ export const GATE_IMAGES = ['stock', 'hero', 'photo'] as const;
 
 /** Wording of the site password page; an unset text keeps the built-in one. */
 interface GateTexts {
-  /** Small line above the heading; there is none by default. */
+  /** Small line above the heading; the site subtitle by default. */
   kicker?: string;
   title?: string;
   text?: string;
-  passwordLabel?: string;
   button?: string;
-  /** Shown after a wrong password. */
-  error?: string;
 }
 
 export interface GateYaml extends GateTexts {
@@ -699,7 +696,7 @@ export function resolveGate(raw?: GateYaml | null): GateConfig {
     layout: GATE_LAYOUTS.find((value) => value === raw?.layout) ?? 'card',
     image: GATE_IMAGES.find((value) => value === raw?.image) ?? 'stock',
   };
-  const keys = ['photo', 'kicker', 'title', 'text', 'passwordLabel', 'button', 'error'] as const;
+  const keys = ['photo', 'kicker', 'title', 'text', 'button'] as const;
   for (const key of keys) {
     // Hand-edited YAML can hold a number here, e.g. `title: 2026`.
     const value = String(raw?.[key] ?? '').trim();

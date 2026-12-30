@@ -153,9 +153,7 @@ export const settingsSchema = z.looseObject({
       kicker: str,
       title: str,
       text: str,
-      passwordLabel: str,
       button: str,
-      error: str,
     })
     .optional(),
 

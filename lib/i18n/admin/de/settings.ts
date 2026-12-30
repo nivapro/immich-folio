@@ -460,9 +460,7 @@ export const settings: AdminDictionary['settings'] = {
     kicker: 'Zeile über der Überschrift',
     heading: 'Überschrift',
     text: 'Beschreibung',
-    passwordLabel: 'Passwortfeld',
     button: 'Schaltfläche',
-    error: 'Nach einem falschen Passwort',
     textsHint: 'Ein leeres Feld verwendet den darin angezeigten Text.',
   },
 

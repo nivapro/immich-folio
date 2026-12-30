@@ -448,9 +448,7 @@ export const settings = {
     kicker: 'Line above the heading',
     heading: 'Heading',
     text: 'Text',
-    passwordLabel: 'Password field',
     button: 'Button',
-    error: 'After a wrong password',
     textsHint: 'Leave a field empty to use the text shown in it.',
   },
 

@@ -450,9 +450,7 @@ export const settings: AdminDictionary['settings'] = {
     kicker: 'Ligne au-dessus du titre',
     heading: 'Titre',
     text: 'Texte',
-    passwordLabel: 'Champ du mot de passe',
     button: 'Bouton',
-    error: 'Après un mot de passe erroné',
     textsHint: 'Un champ vide utilise le texte qui y est affiché.',
   },
 

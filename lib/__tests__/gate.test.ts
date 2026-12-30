@@ -43,6 +43,11 @@ describe('resolveGate', () => {
       title: 'Album',
     });
   });
+
+  it('ignores texts that can no longer be set', () => {
+    const old = { button: 'Visa', passwordLabel: 'Lösenord', error: 'Fel' };
+    expect(resolveGate(old)).toEqual({ layout: 'card', image: 'stock', button: 'Visa' });
+  });
 });
 
 describe('gatePhotoIds', () => {

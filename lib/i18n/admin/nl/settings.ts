@@ -444,9 +444,7 @@ export const settings: AdminDictionary['settings'] = {
     kicker: 'Regel boven de kop',
     heading: 'Kop',
     text: 'Tekst',
-    passwordLabel: 'Wachtwoordveld',
     button: 'Knop',
-    error: 'Na een onjuist wachtwoord',
     textsHint: 'Een leeg veld gebruikt de tekst die erin staat.',
   },
 

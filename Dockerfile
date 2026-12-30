@@ -43,6 +43,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
+# The npm bundled with the base image carries cross-spawn 7.0.6
+# (CVE-2026-137199); npm 11.21 no longer depends on it. `npm run doctor` needs npm.
+RUN npm install -g npm@11.21.3 && npm cache clean --force
+
 # su-exec for dropping privileges in entrypoint
 RUN apk add --no-cache su-exec
 

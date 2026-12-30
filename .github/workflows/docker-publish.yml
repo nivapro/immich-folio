@@ -89,6 +89,9 @@ jobs:
   # least privilege and blocks publication on CRITICAL vulnerabilities.
   scan:
     needs: build
+    env:
+      # The runner is amd64; without this Trivy cannot open the arm64 image.
+      TRIVY_PLATFORM: ${{ matrix.platform_pair == 'linux-arm64' && 'linux/arm64' || 'linux/amd64' }}
     strategy:
       fail-fast: false
       matrix:

@@ -434,7 +434,7 @@ export const settings = {
     title: 'Password Page',
     sub: 'What visitors see before they enter the site password.',
     layout: 'Layout',
-    layouts: { card: 'Card in the middle', home: 'Same as the home page' },
+    layouts: { card: 'Centered picture', home: 'Same as the home page' },
     image: 'Picture',
     images: {
       stock: 'Built-in picture',

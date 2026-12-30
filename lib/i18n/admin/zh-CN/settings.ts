@@ -379,7 +379,7 @@ export const settings = {
     title: '密码页面',
     sub: '访客输入站点密码之前看到的内容。',
     layout: '布局',
-    layouts: { card: '居中卡片', home: '与首页相同' },
+    layouts: { card: '居中图片', home: '与首页相同' },
     image: '图片',
     images: { stock: '内置图片', hero: '首页照片', photo: '自选照片' },
     pickPhoto: '选择照片',

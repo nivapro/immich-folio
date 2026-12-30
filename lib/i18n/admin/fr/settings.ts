@@ -435,7 +435,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Page de mot de passe',
     sub: 'Ce que voient les visiteurs avant de saisir le mot de passe du site.',
     layout: 'Disposition',
-    layouts: { card: 'Carte au centre', home: 'Comme la page d’accueil' },
+    layouts: { card: 'Image centrée', home: 'Comme la page d’accueil' },
     image: 'Image',
     images: {
       stock: 'Image fournie',

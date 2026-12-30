@@ -447,7 +447,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Pagina della password',
     sub: 'Ciò che vedono i visitatori prima di inserire la password del sito.',
     layout: 'Disposizione',
-    layouts: { card: 'Scheda al centro', home: 'Come la home' },
+    layouts: { card: 'Immagine centrata', home: 'Come la home' },
     image: 'Immagine',
     images: { stock: 'Immagine inclusa', hero: 'Foto della home', photo: 'Una foto a tua scelta' },
     pickPhoto: 'Scegli una foto',

@@ -412,7 +412,7 @@ export const settings = {
     title: 'パスワードページ',
     sub: 'サイトパスワードを入力する前に訪問者に表示される内容です。',
     layout: 'レイアウト',
-    layouts: { card: '中央のカード', home: 'トップページと同じ' },
+    layouts: { card: '中央の画像', home: 'トップページと同じ' },
     image: '画像',
     images: { stock: '標準の画像', hero: 'トップページの写真', photo: '選択した写真' },
     pickPhoto: '写真を選択',

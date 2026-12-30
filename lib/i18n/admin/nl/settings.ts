@@ -430,7 +430,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Wachtwoordpagina',
     sub: 'Wat bezoekers zien voordat ze het sitewachtwoord invoeren.',
     layout: 'Indeling',
-    layouts: { card: 'Kaart in het midden', home: 'Zoals de startpagina' },
+    layouts: { card: 'Gecentreerde afbeelding', home: 'Zoals de startpagina' },
     image: 'Afbeelding',
     images: {
       stock: 'Meegeleverde afbeelding',

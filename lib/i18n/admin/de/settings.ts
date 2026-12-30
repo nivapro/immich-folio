@@ -446,7 +446,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Passwortseite',
     sub: 'Was Besucher sehen, bevor sie das Website-Passwort eingeben.',
     layout: 'Aufteilung',
-    layouts: { card: 'Karte in der Mitte', home: 'Wie die Startseite' },
+    layouts: { card: 'Zentriertes Bild', home: 'Wie die Startseite' },
     image: 'Bild',
     images: {
       stock: 'Mitgeliefertes Bild',

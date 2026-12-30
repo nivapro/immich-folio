@@ -459,7 +459,7 @@ export const settings: AdminDictionary['settings'] = {
     title: 'Página de contraseña',
     sub: 'Lo que ven los visitantes antes de introducir la contraseña del sitio.',
     layout: 'Disposición',
-    layouts: { card: 'Tarjeta en el centro', home: 'Como la página de inicio' },
+    layouts: { card: 'Imagen centrada', home: 'Como la página de inicio' },
     image: 'Imagen',
     images: {
       stock: 'Imagen incluida',

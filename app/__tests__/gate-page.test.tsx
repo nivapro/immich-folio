@@ -100,7 +100,7 @@ describe('site gate page', () => {
     };
     const out = await html();
     expect(out).toContain('>Resor</p>');
-    expect(out).toContain('>Album</h2>');
+    expect(out).toContain('>Album</h1>');
     expect(out).toContain('Skriv &lt;lösenordet&gt;');
     expect(out).toContain('>Visa</button>');
     expect(out).toContain('placeholder="Enter password"');

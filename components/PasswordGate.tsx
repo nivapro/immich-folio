@@ -103,6 +103,9 @@ export default function PasswordGate({
     }
   }
 
+  // The site gate is a page of its own; the others sit inside a page's layout.
+  const Title = type === 'site' ? 'h1' : 'h2';
+
   const form = (
     <>
       <p className={styles.subtitle}>
@@ -227,7 +230,7 @@ export default function PasswordGate({
           )}
           <div className={styles.content}>
             {texts.kicker && <p className={`${styles.kicker} hero__subtitle`}>{texts.kicker}</p>}
-            <h2 className={styles.title}>{title}</h2>
+            <Title className={styles.title}>{title}</Title>
             {form}
           </div>
         </div>

@@ -12,7 +12,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAdmin } from '@/lib/admin/withAdmin';
-import { getConfig } from '@/lib/config';
+import { cache } from '@/lib/cache';
+import { getConfig, type AppConfig } from '@/lib/config';
 import { libraryFilter, understandsFilter } from '@/lib/admin/assetSearch';
 
 interface ImmichSearchResult {
@@ -64,21 +65,34 @@ function dateRange(q: string): { takenAfter: string; takenBefore: string } | nul
   return { takenAfter: start.toISOString(), takenBefore: end.toISOString() };
 }
 
+/** Long enough for a scroll or a typed query, short enough to notice a new share. */
+const SHARED_ALBUMS_TTL_MS = 60_000;
+
 /**
  * Albums other people can see, which includes those shared with this user.
- * Empty when the list cannot be read: the user's own photos still work then.
+ * Cached, since every scrolled page and typed query asks for them. When the
+ * list cannot be read the last known one is used, or none: the user's own
+ * photos still work then.
  */
-async function sharedAlbumIds(immich: { apiUrl: string; apiKey: string }): Promise<string[]> {
+async function sharedAlbumIds(cacheKey: string, config: AppConfig): Promise<string[]> {
+  const cached = cache.get<string[]>(cacheKey);
+  if (cached) return cached;
   try {
-    const res = await fetch(`${immich.apiUrl}/albums`, {
-      headers: { 'x-api-key': immich.apiKey, Accept: 'application/json' },
+    const res = await fetch(`${config.immich.apiUrl}/albums`, {
+      headers: { 'x-api-key': config.immich.apiKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(config.immichTimeoutMs ?? 15_000),
     });
-    if (!res.ok) throw new ImmichStatusError(res.status);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      throw new ImmichStatusError(res.status);
+    }
     const albums = (await res.json()) as Array<{ id: string; shared?: boolean }>;
-    return albums.filter((album) => album.shared).map((album) => album.id);
+    const ids = albums.filter((album) => album.shared).map((album) => album.id);
+    cache.set(cacheKey, ids, SHARED_ALBUMS_TTL_MS);
+    return ids;
   } catch (err) {
     console.error('[Admin] Failed to list shared albums for the asset picker:', err);
-    return [];
+    return cache.getStale<string[]>(cacheKey) ?? [];
   }
 }
 
@@ -128,7 +142,10 @@ export const GET = withAdmin(async (request: NextRequest) => {
   const range = q ? dateRange(q) : null;
 
   let smartFallback = false;
-  const shared = favoritesOnly ? [] : await sharedAlbumIds(config.immich);
+  const sharedKey = `admin-shared-albums:${config.immich.apiUrl}`;
+  // A later page without a cursor continues a list from an Immich before 3.2.
+  const ownOnly = favoritesOnly || (page > 1 && !cursor);
+  const shared = ownOnly ? [] : await sharedAlbumIds(sharedKey, config);
   if (shared.length > 0) {
     const search = async (endpoint: string, body: Record<string, unknown>) => {
       const res = await fetch(`${config.immich.apiUrl}${endpoint}`, {
@@ -139,8 +156,12 @@ export const GET = withAdmin(async (request: NextRequest) => {
           Accept: 'application/json',
         },
         body: JSON.stringify({ ...body, size: PAGE_SIZE, ...(cursor ? { cursor } : {}) }),
+        signal: AbortSignal.timeout(config.immichTimeoutMs ?? 15_000),
       });
-      if (!res.ok) throw new ImmichStatusError(res.status);
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        throw new ImmichStatusError(res.status);
+      }
       return ((await res.json()) as ImmichSearchResult).assets;
     };
 
@@ -167,6 +188,8 @@ export const GET = withAdmin(async (request: NextRequest) => {
         });
       }
       // Older than 3.2: only the user's own library can be searched, below.
+      // Remembered, so the next queries do not try the filter again first.
+      cache.set(sharedKey, [], SHARED_ALBUMS_TTL_MS);
       smartFallback = false;
     } catch (err) {
       if (err instanceof ImmichStatusError) {

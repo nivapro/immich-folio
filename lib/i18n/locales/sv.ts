@@ -145,7 +145,7 @@ export const sv: Dictionary = {
   journal: {
     title: 'Berättelser',
     kicker: 'Text & bild',
-    subtitle: 'Bilder och anteckningar från resan.',
+    subtitle: 'Minnen, möten och platser.',
     entryDescription: 'Berättelse',
     empty: 'Det finns inga publicerade berättelser än.',
     readStory: 'Läs berättelsen',

@@ -103,7 +103,7 @@ function HeroTextContent({
 
 export default async function HomePage() {
   const config = getConfig();
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
 
   if (config.needsSetup) {
     return null;

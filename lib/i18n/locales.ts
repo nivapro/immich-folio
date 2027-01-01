@@ -25,6 +25,19 @@ export const ADMIN_LOCALES = SUPPORTED_LOCALES.filter(
 
 export const DEFAULT_LOCALE: Locale = 'en';
 
+/** Each language in its own name, so a visitor finds theirs whatever is showing. */
+export const LOCALE_NAMES: Record<Locale, string> = {
+  en: 'English',
+  de: 'Deutsch',
+  fr: 'Français',
+  es: 'Español',
+  it: 'Italiano',
+  nl: 'Nederlands',
+  sv: 'Svenska',
+  ja: '日本語',
+  'zh-CN': '简体中文',
+};
+
 /** The shape every dictionary must implement — English is the reference. */
 export type Dictionary = typeof en;
 

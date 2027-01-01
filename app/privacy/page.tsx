@@ -12,18 +12,18 @@ import { parseMarkdownBlocks } from '@/lib/markdownBlocks';
 import { privacyAvailable, readPrivacy } from '@/lib/privacy';
 import './privacy.css';
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   if (!privacyAvailable(getConfig())) return {};
   return {
-    title: getServerDictionary().privacy.title,
+    title: (await getServerDictionary()).privacy.title,
     robots: { index: false, follow: true },
   };
 }
 
 export const dynamic = 'force-dynamic';
 
-export default function PrivacyPage() {
-  const t = getServerDictionary();
+export default async function PrivacyPage() {
+  const t = await getServerDictionary();
   if (!privacyAvailable(getConfig())) notFound();
 
   const blocks = parseMarkdownBlocks(readPrivacy());

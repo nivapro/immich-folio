@@ -55,7 +55,7 @@ export async function contentPageMetadata(slug: string): Promise<Metadata | null
   const page = await readPage(slug).catch(() => null);
   if (!page) return null;
   const access = await accessFor(page);
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
   // A draft answers 404 to everyone but an admin, so it gets the not-found
   // title, and no robots tag that would contradict Next's own noindex.
   if (access === 'draft') return { title: t.error.notFoundTitle, robots: null };
@@ -93,7 +93,11 @@ export async function renderContentPage(
   const { frontmatter, blocks } = page.parsed;
   if (access === 'locked') {
     return (
-      <PasswordGate slug={slug} title={getServerDictionary().password.protectedPage} type="page" />
+      <PasswordGate
+        slug={slug}
+        title={(await getServerDictionary()).password.protectedPage}
+        type="page"
+      />
     );
   }
 
@@ -115,7 +119,7 @@ export async function renderContentPage(
         assets={images}
         title={frontmatter.title}
         backLinkHref="/"
-        backLinkLabel={getServerDictionary().common.backToGallery}
+        backLinkLabel={(await getServerDictionary()).common.backToGallery}
         watermark={getConfig().watermark}
       />
     </div>

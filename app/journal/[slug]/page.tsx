@@ -35,7 +35,7 @@ export async function generateMetadata({
   const { slug: rawSlug } = await params;
   const slug = normalizeSlug(rawSlug);
   const entry = await readJournalEntryForRequest(slug);
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
   // Nothing to describe: the requested slug is not echoed, and `robots: null`
   // drops the layout's `index, follow`, which would contradict the noindex
   // Next adds to the 404 below.
@@ -174,7 +174,11 @@ export default async function JournalDetailPage({ params }: JournalDetailPagePro
       // the prev/next links hide a locked entry by name, so its gate must not
       // print that name either (GHSA-fvgv-97g3-wjr7).
       return (
-        <PasswordGate slug={slug} title={getServerDictionary().journal.title} type="journal" />
+        <PasswordGate
+          slug={slug}
+          title={(await getServerDictionary()).journal.title}
+          type="journal"
+        />
       );
     }
   }
@@ -262,21 +266,21 @@ export default async function JournalDetailPage({ params }: JournalDetailPagePro
       <JournalReadingProgress />
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '0 1.5rem 1rem' }}>
         {frontmatter.hidden ? (
-          <BackLink href="/" label={getServerDictionary().common.backToGallery} />
+          <BackLink href="/" label={(await getServerDictionary()).common.backToGallery} />
         ) : (
-          <BackLink href="/journal" label={getServerDictionary().common.backToJournal} />
+          <BackLink href="/journal" label={(await getServerDictionary()).common.backToJournal} />
         )}
         {/* Only an admin gets this far with a draft. The index marks it; the
             entry itself looked published, which is exactly what a draft
             preview must not look like. */}
         {frontmatter.draft && (
           <span className="journal-card__draft-badge" style={{ marginLeft: '1rem' }}>
-            {getServerDictionary().journal.draft}
+            {(await getServerDictionary()).journal.draft}
           </span>
         )}
         {isAuthedAdmin && frontmatter.hidden && !frontmatter.draft && (
           <span className="journal-card__draft-badge" style={{ marginLeft: '1rem' }}>
-            {getServerDictionary().journal.unlisted}
+            {(await getServerDictionary()).journal.unlisted}
           </span>
         )}
       </div>

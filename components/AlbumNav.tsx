@@ -26,8 +26,8 @@ function Chevron({ direction }: { direction: 'prev' | 'next' }) {
   );
 }
 
-export function AlbumNav({ prev, next }: AlbumNavPair) {
-  const t = getServerDictionary();
+export async function AlbumNav({ prev, next }: AlbumNavPair) {
+  const t = await getServerDictionary();
   if (!prev && !next) return null;
 
   return (

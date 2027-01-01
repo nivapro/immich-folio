@@ -23,6 +23,7 @@ export const de: Dictionary = {
     heroNavAria: 'Bereiche',
     openMenu: 'Menü öffnen',
     closeMenu: 'Menü schließen',
+    language: 'Sprache',
   },
 
   common: {

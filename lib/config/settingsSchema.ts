@@ -60,6 +60,9 @@ export const settingsSchema = z.looseObject({
   url: str,
   lang: str,
   adminLang: str,
+  languageSwitch: z
+    .looseObject({ enabled: bool, languages: z.array(z.string()).optional() })
+    .optional(),
 
   seo: z
     .looseObject({

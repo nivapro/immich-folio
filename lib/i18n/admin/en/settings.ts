@@ -114,6 +114,12 @@ export const settings = {
     adminLanguage: 'Admin panel language',
     adminLanguageSame: 'Same as site language',
     adminLanguageHint: 'The language of this admin panel. It changes once the settings are saved.',
+    languageMenu: 'Language menu for visitors',
+    languageMenuDesc:
+      'Visitors can switch the interface language themselves, also on the password page. The first visit follows the browser’s language if it is in the menu, otherwise the site language.',
+    languageMenuLanguages: 'Languages in the menu',
+    languageMenuHint:
+      'Pick at least one language besides the site language. Your own texts, such as album names and descriptions, are not translated.',
 
     featuresTitle: 'Portfolio Features & Modules',
     featuresSub:

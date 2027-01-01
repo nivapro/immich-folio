@@ -49,7 +49,7 @@ interface ProofPageProps {
 export async function generateMetadata({ params }: ProofPageProps): Promise<Metadata> {
   const { token } = await params;
   const session = await findSessionByToken(token);
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
   return {
     // An expired link names nobody, not even in the tab title — but the tab
     // says the same as the page, rather than "not found" over "expired".
@@ -69,7 +69,7 @@ export default async function ProofPage({ params }: ProofPageProps) {
   const session = await findSessionByToken(token);
   if (!session) notFound();
 
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
 
   if (isExpired(session)) {
     return (

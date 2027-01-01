@@ -44,6 +44,7 @@ import {
 } from './schema';
 import { isValidSlug } from '../journal';
 import { getDictionary, resolveLocale } from '../i18n';
+import { offeredLocales } from '../i18n/visitorLanguage';
 import { RESERVED_PAGE_SLUGS, type NavEntry } from '../pages';
 import { resolveMapTiles } from '../mapTiles';
 
@@ -891,6 +892,7 @@ function deriveConfig(): AppConfig {
       siteTitle: env.SITE_TITLE || 'Immich Folio',
       siteSubtitle: env.SITE_SUBTITLE || 'Setup Required',
       lang: 'en',
+      languages: [],
       // Nothing to protect yet, and a gate here would sit in front of the
       // setup screen that is trying to tell the operator what is missing.
       sitePassword: '',
@@ -965,6 +967,7 @@ function deriveConfig(): AppConfig {
     siteSubtitle: settings.subtitle ?? env.SITE_SUBTITLE,
     lang: settings.lang ?? 'en',
     adminLang: settings.adminLang,
+    languages: offeredLocales(settings.languageSwitch, settings.lang),
     // Env wins, so a deployment can rotate the site password without touching
     // settings.yaml — the same precedence the Immich credentials use.
     sitePassword: demo ? '' : (env.SITE_PASSWORD ?? settings.sitePassword ?? ''),

@@ -34,6 +34,7 @@ const config = (over: Partial<AppConfig> = {}) =>
     map: false,
     mapTiles: { provider: 'osm' },
     analytics: false,
+    languages: [],
     contact: { enabled: false, retentionDays: 90 },
     proofing: { enabled: false },
     subpages: [],
@@ -42,6 +43,14 @@ const config = (over: Partial<AppConfig> = {}) =>
   }) as unknown as AppConfig;
 
 describe('processingFacts', () => {
+  it('names the language cookie only where visitors can choose a language', () => {
+    const facts = processingFacts(config({ languages: ['sv', 'en'] }), {
+      hasPasswords: false,
+      hasProofingLinks: false,
+    });
+    expect(facts.map((f) => f.topic)).toContain('Language choice');
+  });
+
   it('lists only what this installation actually does', () => {
     const topics = processingFacts(config(), { hasPasswords: false, hasProofingLinks: false }).map(
       (f) => f.topic,

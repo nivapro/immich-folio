@@ -102,6 +102,12 @@ export const settings = {
     adminLanguage: '管理后台语言',
     adminLanguageSame: '与站点语言相同',
     adminLanguageHint: '此管理后台的显示语言，保存设置后生效。',
+    languageMenu: '访客语言菜单',
+    languageMenuDesc:
+      '访客可以自行切换界面语言，密码页面上也可以。首次访问时，如果菜单中有浏览器的语言则使用该语言，否则使用站点语言。',
+    languageMenuLanguages: '菜单中的语言',
+    languageMenuHint:
+      '除站点语言外，请至少再选择一种语言。相册名称和说明等您自己撰写的内容不会被翻译。',
 
     featuresTitle: '作品集功能与模块',
     featuresSub: '管理可选页面、照片元数据公开范围及访问统计。',

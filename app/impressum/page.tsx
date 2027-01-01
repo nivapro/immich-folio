@@ -12,11 +12,11 @@ import { encodeEmail, spelledOutEmail } from '@/lib/emailObfuscation';
 import { getServerDictionary } from '@/lib/i18n/server';
 import './impressum.css';
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   // No title for a page that is switched off: it renders the 404 page.
   if (!getConfig().legal.enabled) return {};
   return {
-    title: getServerDictionary().legal.title,
+    title: (await getServerDictionary()).legal.title,
     robots: { index: false, follow: true }, // Usually no need to index legal pages
   };
 }
@@ -28,9 +28,9 @@ function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, '')}`;
 }
 
-export default function ImpressumPage() {
+export default async function ImpressumPage() {
   const { legal, contact } = getConfig();
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
   // The built-in form stands in as the second contact channel unless an
   // external one is configured.
   const contactUrl = legal.contactUrl ?? (contact.enabled ? '/contact' : undefined);

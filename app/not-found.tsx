@@ -12,8 +12,8 @@ import { getServerDictionary } from '@/lib/i18n/server';
  * `robots: null` drops the layout's `index, follow`, which contradicted the
  * `noindex` Next adds to every 404 on its own.
  */
-export function generateMetadata(): Metadata {
-  return { title: getServerDictionary().error.notFoundTitle, robots: null };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getServerDictionary()).error.notFoundTitle, robots: null };
 }
 
 /**
@@ -25,8 +25,8 @@ export function generateMetadata(): Metadata {
  * ImmichUnavailableError split: an outage must not tell a visitor (or a
  * crawler) that their content is gone.
  */
-export default function NotFound() {
-  const t = getServerDictionary();
+export default async function NotFound() {
+  const t = await getServerDictionary();
   return (
     <div className="empty-state empty-state--not-found">
       <div className="empty-state__visual empty-state__visual--not-found" aria-hidden="true" />

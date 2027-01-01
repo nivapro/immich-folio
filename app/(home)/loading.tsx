@@ -11,8 +11,8 @@
 import styles from '../loading.module.css';
 import { getServerDictionary } from '@/lib/i18n/server';
 
-export default function Loading() {
-  const t = getServerDictionary();
+export default async function Loading() {
+  const t = await getServerDictionary();
   return (
     <div className={styles.grid} role="status" aria-label={t.common.loadingGallery}>
       {Array.from({ length: 6 }).map((_, i) => (

@@ -11,10 +11,10 @@ import ContactForm from '@/components/ContactForm';
 import { getServerDictionary } from '@/lib/i18n/server';
 import './contact.css';
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   // No title for a page that is switched off: it renders the 404 page.
   if (!getConfig().contact.enabled) return {};
-  return { title: getServerDictionary().contact.title };
+  return { title: (await getServerDictionary()).contact.title };
 }
 
 export const dynamic = 'force-dynamic';
@@ -29,9 +29,9 @@ function serverNow(): number {
   return Date.now();
 }
 
-export default function ContactPage() {
+export default async function ContactPage() {
   const { contact } = getConfig();
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
 
   if (!contact.enabled) {
     notFound();

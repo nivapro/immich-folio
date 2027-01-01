@@ -13,8 +13,8 @@
 import styles from '../loading.module.css';
 import { getServerDictionary } from '@/lib/i18n/server';
 
-export function PathSkeleton() {
-  const t = getServerDictionary();
+export async function PathSkeleton() {
+  const t = await getServerDictionary();
   return (
     <>
       <div className={styles.heading} aria-hidden="true" />

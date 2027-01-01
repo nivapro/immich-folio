@@ -94,7 +94,11 @@ export async function renderLockedGate(
   lockType: 'subpage' | 'album',
 ): Promise<React.ReactElement> {
   return (
-    <PasswordGate slug={key} title={getServerDictionary().password.protectedPage} type={lockType} />
+    <PasswordGate
+      slug={key}
+      title={(await getServerDictionary()).password.protectedPage}
+      type={lockType}
+    />
   );
 }
 

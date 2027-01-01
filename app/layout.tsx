@@ -28,7 +28,9 @@ import { DevToolbarLoader } from '@/components/DevToolbarLoader';
 import AssetProtection from '@/components/AssetProtection';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
 import { LocaleI18nProvider } from '@/components/i18n/LocaleI18nProvider';
+import { LanguageMenu } from '@/components/LanguageMenu';
 import { resolveLocale, getDictionary } from '@/lib/i18n';
+import { getVisitorLocale } from '@/lib/i18n/server';
 
 export async function generateMetadata(): Promise<Metadata> {
   const config = getConfigOrNull();
@@ -138,7 +140,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   const isAdmin = isAdminPath(pathname);
-  const locale = resolveLocale(config.lang);
+  // The visitor's own language is for the site, not for the panel behind it.
+  const visitorLocale = isAdmin ? null : await getVisitorLocale();
+  const locale = visitorLocale ?? resolveLocale(config.lang);
   const t = getDictionary(locale);
 
   /*
@@ -157,7 +161,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html
-      lang={config.lang || 'en'}
+      lang={visitorLocale ?? (config.lang || 'en')}
       suppressHydrationWarning
       style={themeVars as React.CSSProperties}
       data-preset={theme.preset}
@@ -188,7 +192,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <LocaleI18nProvider locale={locale}>
           {siteGated || isAdmin ? (
-            children
+            <>
+              {siteGated && <LanguageMenu current={locale} languages={config.languages} floating />}
+              {children}
+            </>
           ) : (
             <>
               <a href="#main-content" className="skip-link">
@@ -204,6 +211,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <NavLink href="/">{t.nav.home}</NavLink>
                     <SubpageNav />
                   </MobileNav>
+                  <LanguageMenu current={locale} languages={config.languages} />
                   <ThemeToggle />
                 </nav>
               </header>

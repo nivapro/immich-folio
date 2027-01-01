@@ -28,8 +28,8 @@ import { useConfirm } from '../ConfirmDialog';
 import { rich, useAdminDictionary } from '../AdminI18n';
 import { adminMutate } from '../useAdminFetch';
 
-/** Each language in its own name, so it can be found whatever the panel's language. */
-const LOCALE_NAMES: Record<Locale, string> = {
+/** Each language in its own name and region, so it can be found whatever the panel's language. */
+const ADMIN_LOCALE_NAMES: Record<Locale, string> = {
   en: 'English (US)',
   de: 'Deutsch (DE)',
   fr: 'Français (FR)',
@@ -53,6 +53,9 @@ export default function GeneralSection({
   const dict = useAdminDictionary();
   const t = dict.settings.general;
   const v3 = dict.settings.editor.v3;
+  const siteLanguage = resolveLocale(settings.lang);
+  const languageMenuOn = settings.languageSwitch?.enabled === true;
+  const menuLanguages = settings.languageSwitch?.languages ?? [];
   const mapApiKeyLock = envLocks?.['mapTiles.apiKey'];
   const selectedMapProvider =
     settings.mapTiles?.provider && isMapTileProvider(settings.mapTiles.provider)
@@ -312,7 +315,7 @@ export default function GeneralSection({
             >
               {SUPPORTED_LOCALES.map((locale) => (
                 <option key={locale} value={locale}>
-                  {LOCALE_NAMES[locale]}
+                  {ADMIN_LOCALE_NAMES[locale]}
                 </option>
               ))}
             </select>
@@ -335,12 +338,48 @@ export default function GeneralSection({
               <option value="">{t.adminLanguageSame}</option>
               {ADMIN_LOCALES.map((locale) => (
                 <option key={locale} value={locale}>
-                  {LOCALE_NAMES[locale]}
+                  {ADMIN_LOCALE_NAMES[locale]}
                 </option>
               ))}
             </select>
           </div>
         </div>
+
+        <SettingRow
+          title={t.languageMenu}
+          description={t.languageMenuDesc}
+          checked={languageMenuOn}
+          onToggle={() => update('languageSwitch.enabled', !languageMenuOn)}
+        />
+        {languageMenuOn && (
+          <fieldset className="language-choices" aria-describedby="language-choices-hint">
+            <legend>{t.languageMenuLanguages}</legend>
+            {SUPPORTED_LOCALES.map((locale) => {
+              const isSiteLanguage = locale === siteLanguage;
+              return (
+                <label key={locale}>
+                  <input
+                    type="checkbox"
+                    checked={isSiteLanguage || menuLanguages.includes(locale)}
+                    disabled={isSiteLanguage}
+                    onChange={(e) =>
+                      update(
+                        'languageSwitch.languages',
+                        e.target.checked
+                          ? [...menuLanguages, locale]
+                          : menuLanguages.filter((other) => other !== locale),
+                      )
+                    }
+                  />
+                  {ADMIN_LOCALE_NAMES[locale]}
+                </label>
+              );
+            })}
+            <p id="language-choices-hint" className="admin-field-hint">
+              {t.languageMenuHint}
+            </p>
+          </fieldset>
+        )}
       </SplitSection>
 
       <SplitSection

@@ -54,7 +54,7 @@ export async function renderSubpageAlbum(
       layout={ctx.resolveLayout(mergedGrid)}
       gridStyle={ctx.buildGridStyle(mergedGrid)}
       backLinkHref={`/${subpageSlug}`}
-      backLinkLabel={getServerDictionary().common.backTo(subpageName)}
+      backLinkLabel={(await getServerDictionary()).common.backTo(subpageName)}
       watermark={config.watermark}
       showExifPanel={hasExifPanelContent(config.exif)}
       showGear={config.exif.camera}

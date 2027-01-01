@@ -26,6 +26,7 @@ export const sv: Dictionary = {
     heroNavAria: 'Avsnitt',
     openMenu: 'Öppna menyn',
     closeMenu: 'Stäng menyn',
+    language: 'Språk',
   },
 
   common: {

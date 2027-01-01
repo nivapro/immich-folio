@@ -21,6 +21,7 @@ export const ja: Dictionary = {
     heroNavAria: 'セクション',
     openMenu: 'メニューを開く',
     closeMenu: 'メニューを閉じる',
+    language: '言語',
   },
 
   common: {

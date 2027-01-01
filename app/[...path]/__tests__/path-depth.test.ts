@@ -71,7 +71,7 @@ describe('catch-all path depth', () => {
 
   it('gives a three-segment path no album metadata, only the not-found title', async () => {
     const meta = await generateMetadata(call(['iceland', 'x', 'y']));
-    expect(meta.title).toBe(getServerDictionary().error.notFoundTitle);
+    expect(meta.title).toBe((await getServerDictionary()).error.notFoundTitle);
     expect(immich.getAlbumBySlug).not.toHaveBeenCalled();
   });
 

@@ -21,8 +21,8 @@ export const dynamic = 'force-dynamic';
  * shared /journal link previewed as the site's home page. The description is
  * the subtitle the page shows, not a second sentence found nowhere on it.
  */
-export function generateMetadata(): Metadata {
-  const t = getServerDictionary();
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getServerDictionary();
   const title = t.journal.title;
   const description = t.journal.subtitle;
   const ogImage = ogImageUrl(title);
@@ -41,7 +41,7 @@ interface EnrichedJournalEntry extends JournalEntrySummary {
 }
 
 export default async function JournalIndexPage() {
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
   const isAuthedAdmin = await isAdminAuthenticated({ allowProxyHeader: false });
   const allEntries = await listJournalEntriesForRequest();
 

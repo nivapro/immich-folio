@@ -36,7 +36,7 @@ export default async function GatePage() {
   if (!isSiteLocked()) notFound();
 
   const config = getConfig();
-  const t = getServerDictionary();
+  const t = await getServerDictionary();
   // The Immich asset ID stays on the server: these props reach the browser.
   const { layout, title, kicker, text, button } = config.gate;
   // Only the pages that exist: a link to a switched-off one would be a 404.

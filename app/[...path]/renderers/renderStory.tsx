@@ -181,7 +181,7 @@ export async function renderStory(
       subtitle={subpage.subtitle}
       storageId={`essay:${subpage.slug}`}
       backLinkHref="/"
-      backLinkLabel={(await getServerDictionary()).common.backToGallery}
+      backLinkLabel={getServerDictionary().common.backToGallery}
       footer={<SubpageFootNav prev={prevSubpage} next={nextSubpage} />}
       watermark={config.watermark}
       proofing={essayProofing}

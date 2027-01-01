@@ -68,7 +68,7 @@ async function resolveAlbum(
   const rl = checkRateLimit(`archive:${ip}`, ARCHIVE_RPM);
   if (!rl.success) {
     return {
-      error: await refusal(request, 429, 'rateLimited', retryAfterSeconds(rl.resetAt)),
+      error: refusal(request, 429, 'rateLimited', retryAfterSeconds(rl.resetAt)),
     };
   }
 
@@ -76,17 +76,16 @@ async function resolveAlbum(
   if (locked) return { error: locked };
 
   const albumId = decodeAssetId(params.album);
-  if (!albumId) return { error: await refusal(request, 404, 'notAvailable') };
+  if (!albumId) return { error: refusal(request, 404, 'notAvailable') };
 
   const config = getConfig();
-  if (!config.albums.includes(albumId))
-    return { error: await refusal(request, 404, 'notAvailable') };
+  if (!config.albums.includes(albumId)) return { error: refusal(request, 404, 'notAvailable') };
 
   // Every gate on every route to the album, scoped to routes with download: true.
   const cookieStore = await cookies();
   const getCookie = (name: string) => cookieStore.get(name)?.value;
   if (!isAlbumDownloadReachable(albumId, getCookie)) {
-    return { error: await refusal(request, 404, 'notAvailable') };
+    return { error: refusal(request, 404, 'notAvailable') };
   }
 
   let album;
@@ -95,12 +94,12 @@ async function resolveAlbum(
   } catch (error) {
     if (error instanceof ImmichUnavailableError) {
       return {
-        error: await refusal(request, 503, 'immichUnavailable', 30),
+        error: refusal(request, 503, 'immichUnavailable', 30),
       };
     }
     throw error;
   }
-  if (!album) return { error: await refusal(request, 404, 'notAvailable') };
+  if (!album) return { error: refusal(request, 404, 'notAvailable') };
 
   const assets = album.assets.filter((a) => a.type === 'IMAGE' || a.type === 'VIDEO');
   return { albumName: album.albumName, assets };

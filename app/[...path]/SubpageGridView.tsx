@@ -60,8 +60,9 @@ interface SubpageGridViewProps {
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
+const photoCount = (n: number) => getServerDictionary().common.photos(n);
 
-async function AlbumGrid({
+function AlbumGrid({
   albums,
   placeholderMap,
   slug,
@@ -82,7 +83,6 @@ async function AlbumGrid({
   slideLabelText?: string;
   siteTitle?: string;
 }) {
-  const t = await getServerDictionary();
   const isStyled = cardStyle !== 'default';
   return (
     <div className={`subpage-grid${isStyled ? ' subpage-grid--styled' : ''}`} style={gridStyle}>
@@ -93,9 +93,9 @@ async function AlbumGrid({
         const coverRef = album.locked ? null : (album.cover ?? album.albumThumbnailAssetId);
         const coverSrc = coverRef ? imageUrl(coverRef, 'preview', urlOpts) : null;
         const countLabel = album.locked
-          ? t.password.protectedPage
-          : t.common.photos(album.assetCount);
-        const ariaLabel = t.subpage.coverAria(album.albumName, countLabel);
+          ? getServerDictionary().password.protectedPage
+          : photoCount(album.assetCount);
+        const ariaLabel = getServerDictionary().subpage.coverAria(album.albumName, countLabel);
 
         if (isStyled) {
           return (
@@ -181,7 +181,7 @@ async function AlbumGrid({
   );
 }
 
-export async function SubpageGridView({
+export function SubpageGridView({
   slug,
   title,
   subtitle,
@@ -201,7 +201,7 @@ export async function SubpageGridView({
   const albumMap = new Map(albums.map((a) => [a.id, a]));
   const placeholderMap = new Map(albums.map((a, i) => [a.id, coverPlaceholders[i] ?? null]));
 
-  const t = await getServerDictionary();
+  const t = getServerDictionary();
   const hasSections = sections && sections.length > 0;
   const totalPhotos = albums.reduce((sum, a) => sum + (a.locked ? 0 : a.assetCount), 0);
 
@@ -220,7 +220,7 @@ export async function SubpageGridView({
         </div>
         {(title || subtitle) && (
           <p className="subpage-header__meta" aria-hidden="true">
-            {t.common.albums(albums.length)} · {t.common.photos(totalPhotos)}
+            {t.common.albums(albums.length)} · {photoCount(totalPhotos)}
           </p>
         )}
       </header>

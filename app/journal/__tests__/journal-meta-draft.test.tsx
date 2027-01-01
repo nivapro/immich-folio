@@ -56,9 +56,9 @@ function texts(node: ReactNode): string[] {
 }
 
 describe('/journal metadata', () => {
-  it('shares as the journal, with the subtitle the page shows', async () => {
-    const t = await getServerDictionary();
-    const m = await indexMetadata();
+  it('shares as the journal, with the subtitle the page shows', () => {
+    const t = getServerDictionary();
+    const m = indexMetadata();
     expect(m.title).toBe(t.journal.title);
     expect(m.description).toBe(t.journal.subtitle);
     expect(m.openGraph?.title).toBe(t.journal.title);
@@ -83,7 +83,7 @@ describe('journal entry draft badge', () => {
       slug: 'trip',
       parsed: { frontmatter: { title: 'Trip', draft: true }, blocks: [] },
     });
-    expect(await render()).toContain((await getServerDictionary()).journal.draft);
+    expect(await render()).toContain(getServerDictionary().journal.draft);
   });
 
   it('does not mark a published entry', async () => {
@@ -91,7 +91,7 @@ describe('journal entry draft badge', () => {
       slug: 'trip',
       parsed: { frontmatter: { title: 'Trip' }, blocks: [] },
     });
-    expect(await render()).not.toContain((await getServerDictionary()).journal.draft);
+    expect(await render()).not.toContain(getServerDictionary().journal.draft);
   });
 
   it('falls back to the first body photo for openGraph image when coverAssetId is unset (#903)', async () => {
@@ -139,10 +139,10 @@ describe('journal entry draft badge', () => {
     });
 
     admin = true;
-    expect(await render()).toContain((await getServerDictionary()).journal.unlisted);
+    expect(await render()).toContain(getServerDictionary().journal.unlisted);
 
     admin = false;
-    expect(await render()).not.toContain((await getServerDictionary()).journal.unlisted);
+    expect(await render()).not.toContain(getServerDictionary().journal.unlisted);
   });
 
   it('uses an /api/og photo share card for a valid referenced ?photo= token and ignores foreign tokens', async () => {

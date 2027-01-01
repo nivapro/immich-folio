@@ -27,8 +27,8 @@ function Chevron({ direction }: { direction: 'prev' | 'next' }) {
   );
 }
 
-export async function JournalNav({ prev, next }: JournalNavPair) {
-  const t = await getServerDictionary();
+export function JournalNav({ prev, next }: JournalNavPair) {
+  const t = getServerDictionary();
   if (!prev && !next) return null;
 
   return (

@@ -25,7 +25,6 @@ export const fr: Dictionary = {
     heroNavAria: 'Rubriques',
     openMenu: 'Ouvrir le menu',
     closeMenu: 'Fermer le menu',
-    language: 'Langue',
   },
 
   common: {

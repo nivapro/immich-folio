@@ -15,13 +15,6 @@ lang: "en"
 # is translated for visitors only. Leave it out to follow `lang`.
 # adminLang: "en"
 
-# Let visitors switch the interface language, also on the password page. `lang`
-# stays the default and is always offered. A first visit follows the browser's
-# language if it is listed here.
-# languageSwitch:
-#   enabled: true
-#   languages: ["en", "de"]
-
 # ── SEO & Metadata ───────────────────────────────────────────────
 # Optional: Overrides global title/subtitle for search engines and social cards
 # seo:

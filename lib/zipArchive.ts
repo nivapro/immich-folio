@@ -89,12 +89,12 @@ function escapeHtml(value: string): string {
  * The page speaks the site's language; the JSON stays English, like every other
  * API error.
  */
-export async function refusal(
+export function refusal(
   request: NextRequest,
   status: number,
   reason: RefusalReason,
   retryAfter?: number,
-): Promise<NextResponse> {
+): NextResponse {
   const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
   if (retryAfter) headers['Retry-After'] = String(retryAfter);
 
@@ -102,14 +102,14 @@ export async function refusal(
     return NextResponse.json({ error: getDictionary('en').download[reason] }, { status, headers });
   }
 
-  const t = (await getServerDictionary()).download;
+  const t = getServerDictionary().download;
   headers['Content-Type'] = 'text/html; charset=utf-8';
   // Route handlers are outside proxy.ts, so this page gets no site policy. It
   // needs nothing but its own inline <style>: no script, no image, no form.
   headers['Content-Security-Policy'] =
     "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
   return new NextResponse(
-    `<!doctype html><html lang="${await getLocale()}"><head><meta charset="utf-8">` +
+    `<!doctype html><html lang="${getLocale()}"><head><meta charset="utf-8">` +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
       `<title>${escapeHtml(t.unavailableTitle)}</title><style>${refusalCss()}</style></head>` +
       `<body><main><h1>${escapeHtml(t.unavailableTitle)}</h1>` +

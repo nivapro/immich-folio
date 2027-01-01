@@ -33,6 +33,6 @@ export const loadSiteNav = cache(async function loadSiteNav(): Promise<SiteNavLi
       aboutEnabled: config.aboutEnabled,
       map: config.map,
     },
-    await getServerDictionary(),
+    getServerDictionary(),
   );
 });

@@ -23,7 +23,6 @@ export const nl: Dictionary = {
     heroNavAria: 'Onderdelen',
     openMenu: 'Menu openen',
     closeMenu: 'Menu sluiten',
-    language: 'Taal',
   },
 
   common: {

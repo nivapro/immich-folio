@@ -34,8 +34,8 @@ function Chevron({ direction }: { direction: 'prev' | 'next' }) {
   );
 }
 
-export async function SubpageFootNav({ prev, next }: SubpageFootNavProps) {
-  const t = await getServerDictionary();
+export function SubpageFootNav({ prev, next }: SubpageFootNavProps) {
+  const t = getServerDictionary();
   if (!prev && !next) return null;
 
   return (

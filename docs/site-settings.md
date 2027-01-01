@@ -130,8 +130,6 @@ about:
 | ---------------------------- | --------- | --------------------------------------------------------------------------------- |
 | `lang`                       | `en`      | Interface language, `<html lang>`, dates                                          |
 | `adminLang`                  | `lang`    | Admin panel language, see below                                                   |
-| `languageSwitch.enabled`     | `false`   | Language menu for visitors, see below                                             |
-| `languageSwitch.languages`   | none      | Languages to offer besides `lang`                                                 |
 | `mode`                       | `dark`    | Visitor's starting colour mode, see below                                         |
 | `exifOnHover`                | on        | The grid hover overlay only, see below                                            |
 | `exif.*`                     | on        | Per-group EXIF visibility, see below                                              |
@@ -254,29 +252,6 @@ Any other value (`pt`, `ko`, …) still reaches `<html lang>` and
 for it yet. That is deliberate — claiming `lang="en"` on a Korean site would be
 worse for screen readers than an English interface on a page correctly marked
 as Korean.
-
-### Language menu for visitors
-
-```yaml
-lang: 'sv'
-languageSwitch:
-  enabled: true
-  languages: ['en', 'de']
-```
-
-Off by default. Switched on, it puts a language menu in the header and on the
-site password page. `lang` is always offered; `languages` lists the others, from
-the table above. With nothing besides `lang` in the list there is no menu.
-
-A visitor sees the language they picked, else the first language their browser
-asks for (`Accept-Language`) that is on offer, else `lang`. The choice is kept
-in a cookie, `folio_lang`, for a year; no cookie is set before someone uses the
-menu. It is also under **Settings → General**.
-
-Only the interface is translated. Your own texts — titles, album names,
-descriptions, pages, the wording of the password page — are shown as written.
-
-### Admin panel language
 
 The admin panel has a language of its own, `adminLang`, with the same values
 except `sv`: Swedish covers the visitor interface only, so a Swedish site gets

@@ -37,7 +37,7 @@ export async function renderStandaloneAlbum(
       layout={ctx.resolveLayout(mergedGrid)}
       gridStyle={ctx.buildGridStyle(mergedGrid)}
       backLinkHref="/"
-      backLinkLabel={(await getServerDictionary()).common.backToGallery}
+      backLinkLabel={getServerDictionary().common.backToGallery}
       nav={albumNeighbours(standaloneAlbums, album.id)}
       structuredData={
         config.albumSettings[album.id]?.hidden

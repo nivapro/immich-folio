@@ -53,7 +53,7 @@ async function getAboutContent() {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getServerDictionary();
+  const t = getServerDictionary();
   if (!getConfig().aboutEnabled) {
     return { title: t.error.notFoundTitle, robots: null };
   }
@@ -92,7 +92,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AboutPage() {
   const config = getConfig();
   if (!config.aboutEnabled) notFound();
-  const t = await getServerDictionary();
+  const t = getServerDictionary();
 
   const { meta, body } = await getAboutContent();
 

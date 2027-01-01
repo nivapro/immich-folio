@@ -22,38 +22,38 @@ const album = { id: 'a1', albumName: 'Immich Album Name', assets: [] } as unknow
 const base = { album, images: [], layout: 'masonry' as const, gridStyle: {} };
 
 describe('AlbumDetailView heading', () => {
-  it('uses the display title when one is given', async () => {
-    render(await AlbumDetailView({ ...base, title: 'My Display Title' }));
+  it('uses the display title when one is given', () => {
+    render(<AlbumDetailView {...base} title="My Display Title" />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('My Display Title');
   });
 
-  it('falls back to the album name without a display title', async () => {
-    render(await AlbumDetailView({ ...base }));
+  it('falls back to the album name without a display title', () => {
+    render(<AlbumDetailView {...base} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Immich Album Name');
   });
 
-  it('treats an empty display title as unset', async () => {
-    render(await AlbumDetailView({ ...base, title: '' }));
+  it('treats an empty display title as unset', () => {
+    render(<AlbumDetailView {...base} title="" />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Immich Album Name');
   });
 });
 
 describe('AlbumDetailView title details', () => {
-  it('trims the display title and treats whitespace-only as unset', async () => {
-    render(await AlbumDetailView({ ...base, title: '  Padded Title  ' }));
+  it('trims the display title and treats whitespace-only as unset', () => {
+    render(<AlbumDetailView {...base} title="  Padded Title  " />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Padded Title');
     cleanup();
-    render(await AlbumDetailView({ ...base, title: '   ' }));
+    render(<AlbumDetailView {...base} title="   " />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Immich Album Name');
   });
 
-  it('uses the same title for the hero image alt, falling back to the album name', async () => {
+  it('uses the same title for the hero image alt, falling back to the album name', () => {
     const { container } = render(
-      await AlbumDetailView({ ...base, title: ' Shown Title ', heroImageUrl: '/hero.jpg' }),
+      <AlbumDetailView {...base} title=" Shown Title " heroImageUrl="/hero.jpg" />,
     );
     expect(container.querySelector('.album-hero img')?.getAttribute('alt')).toBe('Shown Title');
     cleanup();
-    const again = render(await AlbumDetailView({ ...base, heroImageUrl: '/hero.jpg' }));
+    const again = render(<AlbumDetailView {...base} heroImageUrl="/hero.jpg" />);
     expect(again.container.querySelector('.album-hero img')?.getAttribute('alt')).toBe(
       'Immich Album Name',
     );

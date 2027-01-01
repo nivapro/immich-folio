@@ -114,12 +114,6 @@ export const settings: AdminDictionary['settings'] = {
     adminLanguageSame: 'Zelfde als de sitetaal',
     adminLanguageHint:
       'De taal van dit beheerpaneel. Die verandert zodra de instellingen zijn opgeslagen.',
-    languageMenu: 'Taalkeuze voor bezoekers',
-    languageMenuDesc:
-      'Bezoekers kunnen de taal van de interface zelf wijzigen, ook op de wachtwoordpagina. Het eerste bezoek volgt de taal van de browser als die in de lijst staat, anders de sitetaal.',
-    languageMenuLanguages: 'Talen in de keuzelijst',
-    languageMenuHint:
-      'Kies minstens één taal naast de sitetaal. Je eigen teksten, zoals albumnamen en beschrijvingen, worden niet vertaald.',
 
     featuresTitle: 'Portfoliofuncties & modules',
     featuresSub:

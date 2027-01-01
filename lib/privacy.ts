@@ -127,14 +127,6 @@ export function processingFacts(
       thirdParty: false,
     });
   }
-  if (config.languages.length > 0) {
-    facts.push({
-      topic: 'Language choice',
-      detail:
-        'A visitor who picks a language in the language menu gets a cookie with the language code, valid for a year. It holds no personal data and is not set otherwise.',
-      thirdParty: false,
-    });
-  }
   // A subpage's own `proofing: true` turns the hearts on even with the global
   // switch off (resolveProofing), so the global flag alone would under-report.
   const favourites = config.proofing.enabled || config.subpages.some((sp) => sp.proofing);

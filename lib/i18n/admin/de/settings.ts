@@ -119,12 +119,6 @@ export const settings: AdminDictionary['settings'] = {
     adminLanguageSame: 'Wie die Sprache der Website',
     adminLanguageHint:
       'Die Sprache dieses Admin-Bereichs. Sie wechselt, sobald die Einstellungen gespeichert sind.',
-    languageMenu: 'Sprachauswahl für Besucher',
-    languageMenuDesc:
-      'Besucher können die Sprache der Oberfläche selbst wechseln, auch auf der Passwortseite. Der erste Besuch folgt der Browsersprache, wenn sie zur Auswahl steht, sonst der Sprache der Website.',
-    languageMenuLanguages: 'Sprachen in der Auswahl',
-    languageMenuHint:
-      'Wähle mindestens eine Sprache neben der Sprache der Website. Eigene Texte wie Albumnamen und Beschreibungen werden nicht übersetzt.',
 
     featuresTitle: 'Portfolio-Funktionen & Module',
     featuresSub:

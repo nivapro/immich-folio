@@ -23,7 +23,6 @@ export const en = {
     heroNavAria: 'Sections',
     openMenu: 'Open menu',
     closeMenu: 'Close menu',
-    language: 'Language',
   },
 
   common: {

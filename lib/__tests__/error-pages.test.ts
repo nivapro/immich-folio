@@ -8,25 +8,25 @@ import ErrorPage from '@/app/error';
 // lib/__tests__/**/*.test.ts — a .tsx file here would never run.
 
 describe('not-found page', () => {
-  const html = async () => renderToStaticMarkup(await NotFound());
+  const html = () => renderToStaticMarkup(createElement(NotFound));
 
-  it('uses the themed empty-state styling rather than raw markup', async () => {
-    expect(await html()).toContain('empty-state');
+  it('uses the themed empty-state styling rather than raw markup', () => {
+    expect(html()).toContain('empty-state');
   });
 
-  it('offers a way back to the gallery', async () => {
-    expect(await html()).toContain('href="/"');
+  it('offers a way back to the gallery', () => {
+    expect(html()).toContain('href="/"');
   });
 
-  it('renders a decorative gallery wall visual hidden from screen readers', async () => {
-    expect(await html()).toContain('empty-state__visual--not-found');
-    expect(await html()).toContain('aria-hidden="true"');
+  it('renders a decorative gallery wall visual hidden from screen readers', () => {
+    expect(html()).toContain('empty-state__visual--not-found');
+    expect(html()).toContain('aria-hidden="true"');
   });
 
   // notFound() means Immich answered and the content is genuinely gone. If this
   // page hedged with "try again", a real 404 would look like a transient fault.
-  it('does not suggest the problem is temporary', async () => {
-    expect(await html()).not.toMatch(/try again|temporar|unavailable/i);
+  it('does not suggest the problem is temporary', () => {
+    expect(html()).not.toMatch(/try again|temporar|unavailable/i);
   });
 });
 

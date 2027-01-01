@@ -120,12 +120,6 @@ export const settings: AdminDictionary['settings'] = {
     adminLanguageSame: 'El mismo que el del sitio',
     adminLanguageHint:
       'El idioma de este panel de administración. Cambia en cuanto se guardan los ajustes.',
-    languageMenu: 'Selector de idioma para visitantes',
-    languageMenuDesc:
-      'Los visitantes pueden cambiar el idioma de la interfaz, también en la página de la contraseña. La primera visita sigue el idioma del navegador si está disponible; si no, el del sitio.',
-    languageMenuLanguages: 'Idiomas del selector',
-    languageMenuHint:
-      'Elige al menos un idioma además del idioma del sitio. Tus propios textos, como los nombres y descripciones de álbumes, no se traducen.',
 
     featuresTitle: 'Funciones y módulos del portfolio',
     featuresSub:

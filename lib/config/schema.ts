@@ -1,7 +1,6 @@
 import type { AlbumSortMode } from '../albumSort';
 import type { LocationPrecision } from '../mapPrecision';
 import type { NavEntry } from '../pages';
-import type { Locale } from '../i18n/locales';
 import type { MapTilesConfig, MapTilesSettings } from '../mapTiles';
 
 export interface SubpageSectionConfig {
@@ -300,11 +299,6 @@ export interface AppConfig {
    * means the panel follows `lang`; `resolveAdminLocale()` decides.
    */
   adminLang?: string;
-  /**
-   * Languages a visitor can switch between, the site's own first. Empty while
-   * the language menu is off.
-   */
-  languages: Locale[];
   seo: {
     title: string;
     description: string;
@@ -570,11 +564,6 @@ export interface GallerySubpageYaml {
   coverStyle?: string;
 }
 
-export interface LanguageSwitchYaml {
-  enabled?: boolean;
-  languages?: string[];
-}
-
 export interface SettingsYaml {
   title?: string;
   subtitle?: string;
@@ -583,8 +572,6 @@ export interface SettingsYaml {
   lang?: string;
   /** Admin panel language; unset follows `lang` (#604). */
   adminLang?: string;
-  /** The visitors' language menu; off unless enabled. */
-  languageSwitch?: LanguageSwitchYaml;
   seo?: {
     title?: string;
     description?: string;

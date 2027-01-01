@@ -3,7 +3,6 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { LocaleI18nProvider } from '@/components/i18n/LocaleI18nProvider';
 import { useDictionary } from '@/components/I18nProvider';
-import { SUPPORTED_LOCALES, getDictionary } from '@/lib/i18n';
 
 afterEach(cleanup);
 
@@ -12,12 +11,12 @@ function CloseLabel() {
 }
 
 describe('LocaleI18nProvider', () => {
-  it.each(SUPPORTED_LOCALES)('gives client components the %s dictionary', (locale) => {
+  it('gives client components the Swedish dictionary on a Swedish site', () => {
     render(
-      <LocaleI18nProvider locale={locale}>
+      <LocaleI18nProvider locale="sv">
         <CloseLabel />
       </LocaleI18nProvider>,
     );
-    expect(screen.getByText(getDictionary(locale).lightbox.close)).toBeTruthy();
+    expect(screen.getByText('Stäng')).toBeTruthy();
   });
 });

@@ -21,7 +21,6 @@ export const zhCN: Dictionary = {
     heroNavAria: '分区',
     openMenu: '打开菜单',
     closeMenu: '关闭菜单',
-    language: '语言',
   },
 
   common: {

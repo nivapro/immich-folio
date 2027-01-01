@@ -19,13 +19,13 @@ import './map.css';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getServerDictionary()).map.title };
+export function generateMetadata(): Metadata {
+  return { title: getServerDictionary().map.title };
 }
 
 export default async function MapPage() {
   const config = getConfig();
-  const t = await getServerDictionary();
+  const t = getServerDictionary();
 
   if (!config.map) {
     notFound();

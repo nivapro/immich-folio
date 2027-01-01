@@ -62,7 +62,7 @@ interface AlbumDetailViewProps {
   siteUrl?: string | null;
 }
 
-export async function AlbumDetailView({
+export function AlbumDetailView({
   album,
   images,
   layout,
@@ -87,7 +87,7 @@ export async function AlbumDetailView({
   siteUrl,
 }: AlbumDetailViewProps) {
   const metaDetail = albumMetaDetail(album, showGear);
-  const t = await getServerDictionary();
+  const t = getServerDictionary();
   const heading = displayTitle(title, album.albumName);
 
   return (

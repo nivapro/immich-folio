@@ -57,7 +57,7 @@ describe('journal entry password gate', () => {
     expect(el.type).toBe(PasswordGate);
     expect(el.props.type).toBe('journal');
     expect(el.props.slug).toBe('secret-trip');
-    expect(el.props.title).toBe((await getServerDictionary()).journal.title);
+    expect(el.props.title).toBe(getServerDictionary().journal.title);
     expect(el.props.title).not.toContain('Lisbon');
   });
 });
@@ -77,7 +77,7 @@ describe('journal entry metadata on a 404', () => {
     readJournalEntry.mockResolvedValue(null);
     const m = await meta('no-such-entry');
 
-    expect(m.title).toBe((await getServerDictionary()).journal.notFound);
+    expect(m.title).toBe(getServerDictionary().journal.notFound);
     expect(m.robots).toBeNull();
     expect(JSON.stringify(m)).not.toContain('no-such-entry');
   });
@@ -89,7 +89,7 @@ describe('journal entry metadata on a 404', () => {
     });
     const m = await meta('draft-trip');
 
-    expect(m.title).toBe((await getServerDictionary()).journal.notFound);
+    expect(m.title).toBe(getServerDictionary().journal.notFound);
     expect(m.robots).toBeNull();
     expect(JSON.stringify(m)).not.toContain('Unpublished');
   });

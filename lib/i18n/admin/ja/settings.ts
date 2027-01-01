@@ -104,12 +104,6 @@ export const settings = {
     adminLanguage: '管理パネルの言語',
     adminLanguageSame: 'サイト言語と同じ',
     adminLanguageHint: 'この管理パネルの表示言語です。設定を保存すると切り替わります。',
-    languageMenu: '訪問者向けの言語メニュー',
-    languageMenuDesc:
-      '訪問者がインターフェースの言語を切り替えられます。パスワードページでも使えます。初回はブラウザの言語がメニューにあればその言語、なければサイト言語で表示されます。',
-    languageMenuLanguages: 'メニューに表示する言語',
-    languageMenuHint:
-      'サイト言語のほかに少なくとも1つの言語を選んでください。アルバム名や説明など、ご自身で書いた文章は翻訳されません。',
 
     featuresTitle: 'ポートフォリオ機能・モジュール',
     featuresSub: '追加ページや、写真メタデータの公開範囲・アクセス計測を切り替えます。',

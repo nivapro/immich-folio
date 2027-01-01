@@ -298,12 +298,12 @@ describe('Lightbox (#933)', () => {
 });
 
 describe('SubpageFootNav (#933)', () => {
-  it('renders symmetric previous and next subpage links', async () => {
+  it('renders symmetric previous and next subpage links', () => {
     render(
-      await SubpageFootNav({
-        prev: { slug: 'portraits', name: 'Portraits' },
-        next: { slug: 'landscapes', name: 'Landscapes' },
-      }),
+      <SubpageFootNav
+        prev={{ slug: 'portraits', name: 'Portraits' }}
+        next={{ slug: 'landscapes', name: 'Landscapes' }}
+      />,
     );
     const nav = screen.getByRole('navigation', { name: 'Collection navigation' });
     expect(

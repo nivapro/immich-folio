@@ -42,7 +42,7 @@ export async function renderSingleAlbumSubpage(
         title={displayTitle(subpage.title, album.albumName)}
         subtitle={subpage.subtitle}
         backLinkHref="/"
-        backLinkLabel={(await getServerDictionary()).common.backToGallery}
+        backLinkLabel={getServerDictionary().common.backToGallery}
         watermark={config.watermark}
         showExifPanel={hasExifPanelContent(config.exif)}
         showGear={config.exif.camera}

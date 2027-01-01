@@ -1,5 +1,5 @@
 import type { EnvLocks } from '@/lib/admin/envLocks';
-import type { GateYaml, LanguageSwitchYaml } from '@/lib/config/schema';
+import type { GateYaml } from '@/lib/config/schema';
 
 /**
  * Shared shape of the settings form (#554). The sections edit one object
@@ -15,7 +15,6 @@ export interface Settings {
   lang?: string;
   /** Admin panel language; unset follows `lang` (#604). */
   adminLang?: string;
-  languageSwitch?: LanguageSwitchYaml;
   sitePassword?: string;
   gate?: GateYaml;
   mode?: 'light' | 'dark' | 'auto';

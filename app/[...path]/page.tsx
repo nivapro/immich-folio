@@ -56,13 +56,13 @@ interface PathPageProps {
  * drops the layout's `index, follow`, which would otherwise contradict the
  * `noindex` Next adds to every not-found response.
  */
-async function notFoundMetadata(): Promise<Metadata> {
-  return { title: (await getServerDictionary()).error.notFoundTitle, robots: null };
+function notFoundMetadata(): Metadata {
+  return { title: getServerDictionary().error.notFoundTitle, robots: null };
 }
 
 /** Metadata for a path behind a password this request has not given. */
-async function lockedMetadata(): Promise<Metadata> {
-  return { title: (await getServerDictionary()).password.protectedPage, robots: { index: false } };
+function lockedMetadata(): Metadata {
+  return { title: getServerDictionary().password.protectedPage, robots: { index: false } };
 }
 
 const resolveMetadataPath = cache((key: string) =>
@@ -93,7 +93,7 @@ export async function generateMetadata({ params, searchParams }: PathPageProps):
   if (target.kind === 'content-page') return target.content;
 
   const config = getConfig();
-  const t = await getServerDictionary();
+  const t = getServerDictionary();
   const photoCount = (assets: ImmichAsset[]) =>
     t.common.photos(assets.filter((a) => a.type === 'IMAGE' || a.type === 'VIDEO').length);
   const isHiddenSubpage = (slug: string) =>
